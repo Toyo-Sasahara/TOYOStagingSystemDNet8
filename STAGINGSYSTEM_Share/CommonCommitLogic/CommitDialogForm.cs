@@ -62,7 +62,7 @@ namespace CommonCommitLogic
         private bool PrintOutOnly { get; set; }
 
         /// <summary>
-        /// 
+        /// 現在アクティブなドキュメントの完全修飾ファイル名を取得または設定します。
         /// </summary>
         private string AtiveDocFullFilename { get; set; }
 
@@ -77,8 +77,9 @@ namespace CommonCommitLogic
         private Action<string> WriteLine = DebugConsole.WriteLine;
 
         /// <summary>
-        /// 
+        /// 非同期処理の取り消しを制御する CancellationTokenSource。
         /// </summary>
+        /// <remarks>不要になったら Dispose して関連リソースを解放する。</remarks>
         private CancellationTokenSource cts = new CancellationTokenSource();
 
         /// <summary>
@@ -87,7 +88,7 @@ namespace CommonCommitLogic
         private CommitPreviewForm bigPreviewForm;
 
         /// <summary>
-        /// 
+        /// サポート用 CAD 図面ファイルのコミット処理を担うヘルパー インスタンス。
         /// </summary>
         private CommitHelperCadDrawingFile supportCadDrawingFile;
 
@@ -161,9 +162,19 @@ namespace CommonCommitLogic
         private CommitHelperArcSuite supportArcSuite;
 
         /// <summary>
-        /// 
+        /// バリアント図番のサポート機能を提供するインスタンス。
         /// </summary>
         private VariantDrawingNumberSupport variantDrawingNumberSupport = new VariantDrawingNumberSupport();
+
+        /// <summary>
+        /// 印刷先プリンタの選択結果
+        /// </summary>
+        public string SelectedRequestPrinter { get; private set; }
+
+        /// <summary>
+        /// 印刷先状態チェック実行中フラグ
+        /// </summary>
+        private bool isCheckingPrinterFailStatus;
 
         /// <summary>
         /// 表形式の時、コミット対象図面としてユーザーが入力した枝番号を元に構築された図面番号
@@ -187,6 +198,7 @@ namespace CommonCommitLogic
             this.CommmitCommonSettings = commitCommonSettings;
             this.PrintOutOnly = PrintOutOnly;
             this.WriteLine = WriteLine;
+            this.SelectedRequestPrinter = string.Empty;
 
             this.supportCadDrawingFile = supportCadDrawingFile;
             this.supportNumbering = supportNumbering;
@@ -194,6 +206,8 @@ namespace CommonCommitLogic
             this.CanUseVariantTypeDrawing = CanUseVariantTypeDrawing;
 
             InitializeComponent();
+
+            this.PrinterSel_comboBox.SelectionChangeCommitted += PrinterSel_comboBox_SelectionChangeCommitted;
 
 #if NETCOREAPP
             this.DoubleBuffered = true;
@@ -247,6 +261,134 @@ namespace CommonCommitLogic
             Variant_panel2.Enabled = false;
             PARTNUMBER_CAUTION_label.Text = $"";
 
+        }
+
+        /// <summary>
+        /// ダイアログ上で選択された印刷先プリンタ名を取得します。
+        /// </summary>
+        /// <param name="requestPrinter">選択された印刷先プリンタ名。取得できない場合は空文字。</param>
+        /// <returns>選択結果を取得できた場合 true。</returns>
+        public bool TryGetSelectedRequestPrinter(out string requestPrinter)
+        {
+            requestPrinter = string.Empty;
+
+            if (PrinterSel_comboBox == null)
+            {
+                SelectedRequestPrinter = requestPrinter;
+                return false;
+            }
+
+            if (PrinterSel_comboBox.DataSource != null)
+            {
+                requestPrinter = PrinterSel_comboBox.SelectedValue as string;
+                if (requestPrinter == null && PrinterSel_comboBox.SelectedValue != null)
+                {
+                    requestPrinter = PrinterSel_comboBox.SelectedValue.ToString();
+                }
+
+                if (requestPrinter == null)
+                {
+                    requestPrinter = string.Empty;
+                }
+
+                SelectedRequestPrinter = requestPrinter;
+                return true;
+            }
+
+            if (PrinterSel_comboBox.SelectedIndex >= 0)
+            {
+                requestPrinter = PrinterSel_comboBox.Text ?? string.Empty;
+                SelectedRequestPrinter = requestPrinter;
+                return true;
+            }
+
+            SelectedRequestPrinter = requestPrinter;
+            return false;
+        }
+
+        /// <summary>
+        /// 印刷先プリンタ選択時の故障状態チェック
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
+        private async void PrinterSel_comboBox_SelectionChangeCommitted(object sender, EventArgs e)
+        {
+            if (isCheckingPrinterFailStatus)
+            {
+                return;
+            }
+
+            isCheckingPrinterFailStatus = true;
+            try
+            {
+                if (TryGetSelectedRequestPrinter(out string selectedPrinter) == false)
+                {
+                    return;
+                }
+
+                string selectedDisplayName = PrinterSel_comboBox?.Text ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(selectedPrinter) && string.IsNullOrWhiteSpace(selectedDisplayName))
+                {
+                    return;
+                }
+
+                List<KeyValuePair<string, bool>> printerFailStatus = await GetCommitPrinterFailStatusListAsync();
+                if (printerFailStatus == null || printerFailStatus.Count == 0)
+                {
+                    return;
+                }
+
+                bool found = false;
+                bool isFail = false;
+                foreach (var a in printerFailStatus)
+                {
+                    if ((string.IsNullOrWhiteSpace(selectedPrinter) == false && string.Equals(a.Key, selectedPrinter, StringComparison.OrdinalIgnoreCase)) ||
+                        (string.IsNullOrWhiteSpace(selectedDisplayName) == false && string.Equals(a.Key, selectedDisplayName, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        found = true;
+                        isFail = a.Value;
+                        break;
+                    }
+                }
+
+                if (found && isFail)
+                {
+                    string serverName = CommmitCommonSettings.ConnextionDataSet.StageServerHost;
+                    MessageBox.Show(this,
+                        $"選択された印刷先は故障中です。\nサーバー: {serverName}\n印刷先: {selectedDisplayName}\nプリンタ定義: {selectedPrinter}",
+                        "印刷先警告", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+            catch (Exception ex)
+            {
+                WriteLine($"※CommitDialogForm.PrinterSel_comboBox_SelectionChangeCommitted(..) 例外検知 {ex.Message}");
+            }
+            finally
+            {
+                isCheckingPrinterFailStatus = false;
+            }
+        }
+
+        /// <summary>
+        /// コミットプリンタ故障状態リストを取得
+        /// </summary>
+        /// <returns></returns>
+        private async Task<List<KeyValuePair<string, bool>>> GetCommitPrinterFailStatusListAsync()
+        {
+            if (CommmitCommonSettings.ConnextionDataSet.NewStreamMode)
+            {
+                return await CMD16_GetCommitPrinterIsFailStatus_Client.ExecuteAsync(
+                    new ServerInfo(serverName: CommmitCommonSettings.ConnextionDataSet.StageServerHost, tcpPort: CommmitCommonSettings.ConnextionDataSet.NewStreamModeTcpPort),
+                    WriteLine: WriteLine);
+            }
+
+            RemoteClientDRAWCAPTURE remoteClientDRAWCAPTURE = new RemoteClientDRAWCAPTURE(
+                CommmitCommonSettings.ConnextionDataSet.ClientDomainName, CommmitCommonSettings.ConnextionDataSet.ClientUserName,
+                CommmitCommonSettings.ConnextionDataSet.ClientUserPassword, CommmitCommonSettings.ConnextionDataSet.ClsLogon,
+                CommmitCommonSettings.ConnextionDataSet.StageServerHost, CommmitCommonSettings.ConnextionDataSet.PipeNameDC
+            );
+
+            return await remoteClientDRAWCAPTURE.GetCommitPrinterIsFailStatusAsync(objectConvNew: Commit.objectConvNew);
         }
 
 
@@ -1501,6 +1643,7 @@ namespace CommonCommitLogic
             {
                 WindowState = FormWindowState.Maximized
             };
+            //bigPreviewForm.SetImage(MiniPreviewPictureBox.Image);
             bigPreviewForm.SetImage(commitPreviewImage.Image);
             bigPreviewForm.ShowDialog(this);
         }
@@ -1521,7 +1664,7 @@ namespace CommonCommitLogic
             //string PipeClientPlanePass = sasaLibencryptionPipeConnection.Decoding(commmitCommonSettings.PipeConnection31Password); //復号化
             if (CommmitCommonSettings.ConnextionDataSet.NewStreamMode)
             {
-                WriteLine($"■抽象化ストリームモードON");
+                WriteLine($"■PrinterInfo 抽象化ストリームモードON");
 
                 printerNames = await CMD19_GetCommitPrinterShortCutName_Client.ExecuteAsync(new ServerInfo(serverName: CommmitCommonSettings.ConnextionDataSet.StageServerHost, tcpPort: CommmitCommonSettings.ConnextionDataSet.NewStreamModeTcpPort), WriteLine);
                 printerAlias = await CMD17_GetCommitPrinterNameAndAlias_Client.ExecuteAsync(new ServerInfo(serverName: CommmitCommonSettings.ConnextionDataSet.StageServerHost, tcpPort: CommmitCommonSettings.ConnextionDataSet.NewStreamModeTcpPort),
@@ -1539,6 +1682,8 @@ namespace CommonCommitLogic
             }
             else
             {
+                WriteLine($"■PrinterInfo  OLDPIPEモードON");
+
                 RemoteClientDRAWCAPTURE remoteClientDRAWCAPTURE = new RemoteClientDRAWCAPTURE(
                     CommmitCommonSettings.ConnextionDataSet.ClientDomainName, CommmitCommonSettings.ConnextionDataSet.ClientUserName,
                     CommmitCommonSettings.ConnextionDataSet.ClientUserPassword, CommmitCommonSettings.ConnextionDataSet.ClsLogon,
@@ -1553,11 +1698,56 @@ namespace CommonCommitLogic
 
             StringBuilder sb = new StringBuilder();
 
+            sb.AppendLine($"** 印刷担当サーバー *******************************");
+            sb.AppendLine($"サーバー名: {CommmitCommonSettings.ConnextionDataSet.StageServerHost}");
+            if (CommmitCommonSettings.ConnextionDataSet.NewStreamMode)
+            {
+                sb.AppendLine($"接続方式: 抽象化ストリーム(TCP)");
+                sb.AppendLine($"接続先: {CommmitCommonSettings.ConnextionDataSet.StageServerHost}:{CommmitCommonSettings.ConnextionDataSet.NewStreamModeTcpPort}");
+            }
+            else
+            {
+                sb.AppendLine($"接続方式: OLDPIPE");
+                sb.AppendLine($"接続先PIPE: {CommmitCommonSettings.ConnextionDataSet.PipeNameDC}");
+            }
 
-            sb.AppendLine($"** 故障状態 (Ｔｒｕｅが故障中) ************************");
-            foreach (var a in printerFailStatus)
+            sb.AppendLine($"--------------------------------------------------------------");
+            sb.AppendLine($"");
+
+            sb.AppendLine($"** コミット対象プリンタ名 ***************************");
+            foreach (var a in printerNames)
             {
                 sb.AppendLine($"{a.Key} {a.Value}");
+            }
+
+            sb.AppendLine($"");
+            sb.AppendLine($"--------------------------------------------------------------");
+            sb.AppendLine($"");
+
+            sb.AppendLine($"** 故障中プリンタ (故障判定=True) *********************");
+            foreach (var a in printerFailStatus.Where(value => value.Value))
+            {
+                sb.AppendLine($"{a.Key} {a.Value}");
+            }
+
+            if (printerFailStatus.Any(value => value.Value) == false)
+            {
+                sb.AppendLine($"(なし)");
+            }
+
+            sb.AppendLine($"");
+            sb.AppendLine($"--------------------------------------------------------------");
+            sb.AppendLine($"");
+
+            sb.AppendLine($"** 正常プリンタ (故障判定=False) *********************");
+            foreach (var a in printerFailStatus.Where(value => value.Value == false))
+            {
+                sb.AppendLine($"{a.Key} {a.Value}");
+            }
+
+            if (printerFailStatus.Any(value => value.Value == false) == false)
+            {
+                sb.AppendLine($"(なし)");
             }
 
             sb.AppendLine($"");
@@ -1843,19 +2033,19 @@ namespace CommonCommitLogic
             }
         }
 
-        // 表図面でｺﾐｯﾄする枝番号入力欄にフォーカスが入った時に発生するイベント
+        /// 表図面でｺﾐｯﾄする枝番号入力欄にフォーカスが入った時に発生するイベント 
         private void ActiveVariantEnd_textBox_Enter(object sender, EventArgs e)
         {
             ActiveVariantEnd_textBox.Clear();
         }
 
-        // 表図面の備考入力欄にフォーカスが入った時に発生するイベント
+        /// 表図面の備考入力欄にフォーカスが入った時に発生するイベント
         private void VariantOnlyMemo_textBox_Enter(object sender, EventArgs e)
         {
             VariantOnlyMemo_textBox.Clear();
         }
 
-        // 表図面の備考入力欄の内容が変更された時に発生するイベント
+        /// 表図面の備考入力欄の内容が変更された時に発生するイベント
         private void VariantOnlyMemo_textBox_TextChanged(object sender, EventArgs e)
         {
             if (VariantOnlyMemo_textBox.Text.Length > 0)
@@ -1865,14 +2055,14 @@ namespace CommonCommitLogic
 
         }
 
-        // 表図面パネルが表示状態に変化した時に発生するイベント
+        /// 表図面パネルが表示状態に変化した時に発生するイベント
         private void Variant_panel1_VisibleChanged(object sender, EventArgs e)
         {
             if (Variant_panel1.Visible)
                 ActiveVariantEnd_textBox.Focus();
         }
 
-        // デバッグボタンがクリックされた時に発生するイベント
+        /// デバッグボタンがクリックされた時に発生するイベント
         private void DEBUG_button_Click(object sender, EventArgs e)
         {
             // Shiftキーが押されているかを確認
