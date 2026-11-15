@@ -30,7 +30,7 @@
     <Compile Include="..\..\..\TOYOSTAGINGSYSTEM\STAGINGSYSTEM_Share\StreamCommandExecutorClient\CMD16_GetCommitPrinterIsFailStatus_Client.cs" Link="CMD16_GetCommitPrinterIsFailStatus_Client.cs" />
     <Compile Include="..\..\..\TOYOSTAGINGSYSTEM\STAGINGSYSTEM_Share\StreamCommandExecutorClient\CMD17_GetCommitPrinterNameAndAlias_Client.cs" Link="CMD17_GetCommitPrinterNameAndAlias_Client.cs" />
     <Compile Include="..\..\..\TOYOSTAGINGSYSTEM\STAGINGSYSTEM_Share\StreamCommandExecutorClient\CMD18_GetCommitPrinterSettingFromPaperSizes_Client.cs" Link="CMD18_GetCommitPrinterSettingFromPaperSizes_Client.cs" />
-    <Compile Include="..\..\..\TOYOSTAGINGSYSTEM\STAGINGSYSTEM_Share\StreamCommandExecutorClient\CMD19_GetCommitPrinterShortCutName_Client.cs" Link="CMD19_GetCommitPrinterShortCutName_Client.cs" />
+    <Compile Include="..\..\..\TOYOSTAGINGSYSTEM\STAGINGSYSTEM_Share\StreamCommandExecutorClient\CMD19_GetCommitPrinterNameAndShortCutName_Client.cs" Link="CMD19_GetCommitPrinterNameAndShortCutName_Client.cs" />
     <Compile Include="..\..\..\TOYOSTAGINGSYSTEM\STAGINGSYSTEM_Share\StreamCommandExecutorClient\CMD20_GetCommitPrinterShortCutNameAndDescription_Client.cs" Link="CMD20_GetCommitPrinterShortCutNameAndDescription_Client.cs" />
     <Compile Include="..\..\..\TOYOSTAGINGSYSTEM\STAGINGSYSTEM_Share\StreamCommandExecutorClient\CMD21_GetVersion_Client.cs" Link="CMD21_GetVersion_Client.cs" />
     <Compile Include="..\..\..\TOYOSTAGINGSYSTEM\STAGINGSYSTEM_Share\StreamCommandExecutorClient\CMD22_LoadImage_Client.cs" Link="CMD22_LoadImage_Client.cs" />

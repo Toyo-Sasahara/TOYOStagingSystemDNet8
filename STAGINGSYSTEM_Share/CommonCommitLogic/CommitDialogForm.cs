@@ -1053,6 +1053,9 @@ namespace CommonCommitLogic
         /// <param name="e"></param>
         private void CommitDialogForm_Load(object sender, EventArgs e)
         {
+            NewStreamMode_checkBox.Checked = CommmitCommonSettings.ConnextionDataSet.NewStreamMode;
+            NewStreamModeTpPort_textBox.Text = CommmitCommonSettings.ConnextionDataSet.NewStreamModeTcpPort.ToString();
+
             if (PrintOutOnly == false)
             {
                 ArcSuiteDrawingShow_button.Enabled = false;
@@ -1061,8 +1064,6 @@ namespace CommonCommitLogic
 
                 ArcSuiteWarningIgnore_button.Enabled = false;
 
-                NewStreamMode_checkBox.Checked = CommmitCommonSettings.ConnextionDataSet.NewStreamMode;
-                NewStreamModeTpPort_textBox.Text = CommmitCommonSettings.ConnextionDataSet.NewStreamModeTcpPort.ToString();
 
                 if (supportCadDrawingFile != null)
                     supportCadDrawingFile.CadDrwingFileChanged += SupportCadDrawingFile_CadDrawingFileChanged;
@@ -1666,7 +1667,7 @@ namespace CommonCommitLogic
             {
                 WriteLine($"■PrinterInfo 抽象化ストリームモードON");
 
-                printerNames = await CMD19_GetCommitPrinterShortCutName_Client.ExecuteAsync(new ServerInfo(serverName: CommmitCommonSettings.ConnextionDataSet.StageServerHost, tcpPort: CommmitCommonSettings.ConnextionDataSet.NewStreamModeTcpPort), WriteLine);
+                printerNames = await CMD19_GetCommitPrinterNameAndShortCutName_Client.ExecuteAsync(new ServerInfo(serverName: CommmitCommonSettings.ConnextionDataSet.StageServerHost, tcpPort: CommmitCommonSettings.ConnextionDataSet.NewStreamModeTcpPort), WriteLine);
                 printerAlias = await CMD17_GetCommitPrinterNameAndAlias_Client.ExecuteAsync(new ServerInfo(serverName: CommmitCommonSettings.ConnextionDataSet.StageServerHost, tcpPort: CommmitCommonSettings.ConnextionDataSet.NewStreamModeTcpPort),
                         WriteLine: WriteLine
                     );

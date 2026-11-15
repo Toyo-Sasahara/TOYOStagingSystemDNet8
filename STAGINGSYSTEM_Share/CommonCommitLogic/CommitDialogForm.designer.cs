@@ -114,13 +114,13 @@ namespace CommonCommitLogic
             this.NumberingWarningIgnore_button = new System.Windows.Forms.Button();
             this.CADTITLE_groupBox = new System.Windows.Forms.GroupBox();
             this.CommitPreview_groupBox = new System.Windows.Forms.GroupBox();
+            this.panel10 = new System.Windows.Forms.Panel();
+            this.label17 = new System.Windows.Forms.Label();
+            this.PrinterSel_comboBox = new System.Windows.Forms.ComboBox();
             this.DEBUG_button = new System.Windows.Forms.Button();
             this.TitleFit_button = new System.Windows.Forms.Button();
             this.toolTip1 = new System.Windows.Forms.ToolTip(this.components);
             this.CadFileInformation_groupBox = new System.Windows.Forms.GroupBox();
-            this.panel10 = new System.Windows.Forms.Panel();
-            this.PrinterSel_comboBox = new System.Windows.Forms.ComboBox();
-            this.label17 = new System.Windows.Forms.Label();
             this.commitPreviewImage = new CommonCommitLogic.CommitPreviewImage();
             this.panel2.SuspendLayout();
             this.Variant_panel2.SuspendLayout();
@@ -141,8 +141,8 @@ namespace CommonCommitLogic
             this.NUMBERING_groupBox.SuspendLayout();
             this.CADTITLE_groupBox.SuspendLayout();
             this.CommitPreview_groupBox.SuspendLayout();
-            this.CadFileInformation_groupBox.SuspendLayout();
             this.panel10.SuspendLayout();
+            this.CadFileInformation_groupBox.SuspendLayout();
             this.SuspendLayout();
             // 
             // panel2
@@ -870,7 +870,7 @@ namespace CommonCommitLogic
             this.panel3.Controls.Add(this.PaperSizeLabel);
             this.panel3.Location = new System.Drawing.Point(6, 270);
             this.panel3.Name = "panel3";
-            this.panel3.Size = new System.Drawing.Size(338, 46);
+            this.panel3.Size = new System.Drawing.Size(298, 46);
             this.panel3.TabIndex = 79;
             // 
             // PlotFileCreate_label
@@ -882,7 +882,7 @@ namespace CommonCommitLogic
             this.PlotFileCreate_label.Location = new System.Drawing.Point(5, 27);
             this.PlotFileCreate_label.Margin = new System.Windows.Forms.Padding(3);
             this.PlotFileCreate_label.Name = "PlotFileCreate_label";
-            this.PlotFileCreate_label.Size = new System.Drawing.Size(330, 17);
+            this.PlotFileCreate_label.Size = new System.Drawing.Size(290, 17);
             this.PlotFileCreate_label.TabIndex = 2;
             this.PlotFileCreate_label.Text = "######################################";
             // 
@@ -980,6 +980,7 @@ namespace CommonCommitLogic
             this.panel8.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
             this.panel8.Controls.Add(this.NewStreamModeTpPort_textBox);
             this.panel8.Controls.Add(this.NewStreamMode_checkBox);
+            this.panel8.Enabled = false;
             this.panel8.Location = new System.Drawing.Point(249, 37);
             this.panel8.Name = "panel8";
             this.panel8.Size = new System.Drawing.Size(180, 25);
@@ -1054,7 +1055,7 @@ namespace CommonCommitLogic
             // Printer_Info_button
             // 
             this.Printer_Info_button.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
-            this.Printer_Info_button.Location = new System.Drawing.Point(229, 2);
+            this.Printer_Info_button.Location = new System.Drawing.Point(277, 2);
             this.Printer_Info_button.Name = "Printer_Info_button";
             this.Printer_Info_button.Size = new System.Drawing.Size(53, 40);
             this.Printer_Info_button.TabIndex = 16;
@@ -1164,11 +1165,56 @@ namespace CommonCommitLogic
             this.CommitPreview_groupBox.TabStop = false;
             this.CommitPreview_groupBox.Text = "●ArcSuite登録イメージ   (中央ボタンスクロール 拡大・縮小、ｸﾘｯｸで移動、ﾀﾞﾌﾞﾙｸﾘｯｸでﾘｾｯﾄ)";
             // 
+            // panel10
+            // 
+            this.panel10.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.panel10.Controls.Add(this.label17);
+            this.panel10.Controls.Add(this.PrinterSel_comboBox);
+            this.panel10.Controls.Add(this.Printer_Info_button);
+            this.panel10.Controls.Add(this.DEBUG_button);
+            this.panel10.Location = new System.Drawing.Point(306, 270);
+            this.panel10.Name = "panel10";
+            this.panel10.Size = new System.Drawing.Size(352, 46);
+            this.panel10.TabIndex = 81;
+            // 
+            // label17
+            // 
+            this.label17.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.label17.Font = new System.Drawing.Font("MS UI Gothic", 9.75F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(128)));
+            this.label17.ImeMode = System.Windows.Forms.ImeMode.NoControl;
+            this.label17.Location = new System.Drawing.Point(3, 14);
+            this.label17.Margin = new System.Windows.Forms.Padding(3);
+            this.label17.Name = "label17";
+            this.label17.Size = new System.Drawing.Size(53, 16);
+            this.label17.TabIndex = 98;
+            this.label17.Text = "印刷先";
+            // 
+            // PrinterSel_comboBox
+            // 
+            this.PrinterSel_comboBox.AllowDrop = true;
+            this.PrinterSel_comboBox.Anchor = System.Windows.Forms.AnchorStyles.Right;
+            this.PrinterSel_comboBox.Items.AddRange(new object[] {
+            "PRINTER1.LNK",
+            "PRINTER2.LNK",
+            "PRINTER3.LNK",
+            "PRINTER4.LNK",
+            "PRINTER5.LNK",
+            "PRINTER6.LNK",
+            "PRINTER7.LNK",
+            "PRINTER8.LNK"});
+            this.PrinterSel_comboBox.Location = new System.Drawing.Point(62, 12);
+            this.PrinterSel_comboBox.Name = "PrinterSel_comboBox";
+            this.PrinterSel_comboBox.Size = new System.Drawing.Size(209, 20);
+            this.PrinterSel_comboBox.TabIndex = 97;
+            this.PrinterSel_comboBox.Text = "プリンタ定義を選択";
+            // 
             // DEBUG_button
             // 
             this.DEBUG_button.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
             | System.Windows.Forms.AnchorStyles.Right)));
-            this.DEBUG_button.Location = new System.Drawing.Point(284, 2);
+            this.DEBUG_button.Location = new System.Drawing.Point(332, 2);
             this.DEBUG_button.Name = "DEBUG_button";
             this.DEBUG_button.Size = new System.Drawing.Size(15, 40);
             this.DEBUG_button.TabIndex = 80;
@@ -1200,51 +1246,6 @@ namespace CommonCommitLogic
             this.CadFileInformation_groupBox.TabIndex = 89;
             this.CadFileInformation_groupBox.TabStop = false;
             this.CadFileInformation_groupBox.Text = "●CAD図面ファイル調査";
-            // 
-            // panel10
-            // 
-            this.panel10.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)
-            | System.Windows.Forms.AnchorStyles.Right)));
-            this.panel10.Controls.Add(this.label17);
-            this.panel10.Controls.Add(this.PrinterSel_comboBox);
-            this.panel10.Controls.Add(this.Printer_Info_button);
-            this.panel10.Controls.Add(this.DEBUG_button);
-            this.panel10.Location = new System.Drawing.Point(354, 270);
-            this.panel10.Name = "panel10";
-            this.panel10.Size = new System.Drawing.Size(304, 46);
-            this.panel10.TabIndex = 81;
-            // 
-            // PrinterSel_comboBox
-            // 
-            this.PrinterSel_comboBox.AllowDrop = true;
-            this.PrinterSel_comboBox.Anchor = System.Windows.Forms.AnchorStyles.Right;
-            this.PrinterSel_comboBox.Items.AddRange(new object[] {
-            "PRINTER1.LNK",
-            "PRINTER2.LNK",
-            "PRINTER3.LNK",
-            "PRINTER4.LNK",
-            "PRINTER5.LNK",
-            "PRINTER6.LNK",
-            "PRINTER7.LNK",
-            "PRINTER8.LNK"});
-            this.PrinterSel_comboBox.Location = new System.Drawing.Point(47, 12);
-            this.PrinterSel_comboBox.Name = "PrinterSel_comboBox";
-            this.PrinterSel_comboBox.Size = new System.Drawing.Size(176, 20);
-            this.PrinterSel_comboBox.TabIndex = 97;
-            this.PrinterSel_comboBox.Text = "プリンタ定義を選択";
-            // 
-            // label17
-            // 
-            this.label17.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)
-            | System.Windows.Forms.AnchorStyles.Right)));
-            this.label17.Font = new System.Drawing.Font("MS UI Gothic", 9.75F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(128)));
-            this.label17.ImeMode = System.Windows.Forms.ImeMode.NoControl;
-            this.label17.Location = new System.Drawing.Point(3, 14);
-            this.label17.Margin = new System.Windows.Forms.Padding(3);
-            this.label17.Name = "label17";
-            this.label17.Size = new System.Drawing.Size(38, 16);
-            this.label17.TabIndex = 98;
-            this.label17.Text = "印刷先";
             // 
             // commitPreviewImage
             // 
@@ -1313,8 +1314,8 @@ namespace CommonCommitLogic
             this.CADTITLE_groupBox.ResumeLayout(false);
             this.CommitPreview_groupBox.ResumeLayout(false);
             this.CommitPreview_groupBox.PerformLayout();
-            this.CadFileInformation_groupBox.ResumeLayout(false);
             this.panel10.ResumeLayout(false);
+            this.CadFileInformation_groupBox.ResumeLayout(false);
             this.ResumeLayout(false);
 
         }
