@@ -2,10 +2,10 @@
 <Project ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup />
   <ItemGroup>
-    <Compile Update="..\..\..\TOYOSTAGINGSYSTEM\STAGINGSYSTEM_Share\CommonCommitLogic\DebugForm.cs">
+    <Compile Update="..\..\..\TOYOSTAGINGSYSTEM\STAGINGSYSTEM_Share\CommonCommitLogic\CommitDialogForm.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Update="CommitDialogForm.cs">
+    <Compile Update="..\..\..\TOYOSTAGINGSYSTEM\STAGINGSYSTEM_Share\CommonCommitLogic\DebugForm.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Update="CommitPreviewForm.cs">

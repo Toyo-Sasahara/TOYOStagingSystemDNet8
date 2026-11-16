@@ -91,6 +91,7 @@ finally
 static void InitializeServerLogIfNeeded()
 {
     var logFolder = Path.Combine(AppContext.BaseDirectory, "logs");
+   
     Directory.CreateDirectory(logFolder);
 
     ServerLog.MainLogging ??= new Logging(logFolder, "NPS-Main.log");
