@@ -41,13 +41,13 @@ public sealed class PrintCoordinator(ILogger<PrintCoordinator> logger)
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "印刷サービス初期化に失敗しました。");
-            return PrintExecutionResult.Failed("印刷サービス初期化に失敗しました。", StatusCodes.Status500InternalServerError);
+            logger.LogError(ex, "▼印刷サービス初期化に失敗しました。");
+            return PrintExecutionResult.Failed("※印刷サービス初期化に失敗しました。", StatusCodes.Status500InternalServerError);
         }
 
         if (_printProcess is null)
         {
-            return PrintExecutionResult.Failed("印刷プロセスの初期化に失敗しました。", StatusCodes.Status500InternalServerError);
+            return PrintExecutionResult.Failed("※印刷プロセスの初期化に失敗しました。", StatusCodes.Status500InternalServerError);
         }
 
         if (request.DeviceConfigXMLname is null)
@@ -64,12 +64,14 @@ public sealed class PrintCoordinator(ILogger<PrintCoordinator> logger)
         {
             if (printTarget is null)
             {
-                return PrintExecutionResult.BadRequest($"deviceName '{request.DeviceConfigXMLname}' に一致するプリンタ設定が見つかりません。");
+                logger.LogError($"▼deviceName '{request.DeviceConfigXMLname}' がプリンタ設定フォルダ \"{StageServerConfig.Config.PrintersConfigFolder}\" に見つかりません");
+                return PrintExecutionResult.BadRequest($"deviceName '{request.DeviceConfigXMLname}' がプリンタ設定フォルダ \"{StageServerConfig.Config.PrintersConfigFolder}\" に見つかりません。");
             }
             else
             {
                 if (!printTarget.Ready || printTarget.IsPrinterFailure)
                 {
+                    logger.LogError($"▼指定プリンタは利用不可です。Ready={printTarget.Ready}, IsPrinterFailure={printTarget.IsPrinterFailure}");
                     return PrintExecutionResult.Failed($"指定プリンタは利用不可です。Ready={printTarget.Ready}, IsPrinterFailure={printTarget.IsPrinterFailure}", StatusCodes.Status503ServiceUnavailable);
                 }
 
@@ -106,17 +108,17 @@ public sealed class PrintCoordinator(ILogger<PrintCoordinator> logger)
             if (!ok)
             {
                 var detail = evt.GetEntry();
-                logger.LogError("印刷に失敗しました。device={DeviceName}, config={ConfigFile}, detail={Detail}", request.DeviceConfigXMLname, printTarget.PrinterXmlFileName, detail);
-                return PrintExecutionResult.Failed("印刷処理に失敗しました。", StatusCodes.Status500InternalServerError, detail);
+                logger.LogError("▼印刷に失敗しました。device={DeviceName}, config={ConfigFile}, detail={Detail}", request.DeviceConfigXMLname, printTarget.PrinterXmlFileName, detail);
+                return PrintExecutionResult.Failed("※印刷処理に失敗しました。", StatusCodes.Status500InternalServerError, detail);
             }
             else
             {
                 var successDetail = evt.GetEntry();
 
 
-                logger.LogInformation($"印刷を受け付けました。DeviceConfigXMLname：{request.DeviceConfigXMLname} ImageFile:{request.ImageFile?.FileName}");
+                logger.LogInformation($"■印刷を受け付けました。DeviceConfigXMLname：{request.DeviceConfigXMLname} ImageFile:{request.ImageFile?.FileName}");
 
-                return PrintExecutionResult.Success($"印刷キューへ投入しました。config={request.DeviceConfigXMLname}", successDetail);
+                return PrintExecutionResult.Success($"■印刷キューへ投入しました。config={request.DeviceConfigXMLname}", successDetail);
             }
         }
         catch (OperationCanceledException)
@@ -132,7 +134,7 @@ public sealed class PrintCoordinator(ILogger<PrintCoordinator> logger)
         {
             _printLock.Release();
             TryDelete(tempFilePath);
-            logger.LogInformation($"印刷処理終了。DeviceConfigXMLname");
+            logger.LogInformation($"■印刷処理終了。使用したプリンタコンフィグ(DeviceConfigXMLname)：{request.DeviceConfigXMLname}");
         }
     }
 

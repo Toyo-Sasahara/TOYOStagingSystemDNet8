@@ -30,15 +30,31 @@ var app = builder.Build();
 
 InitializeServerLogIfNeeded();
 
-app.MapGet("/healthz", (ILogger<Program> logger) =>
+// Minimal API のエンドポイント（ルートハンドラー）
+
+// ヘルスチェックエンドポイント
+app.MapGet("/healthz", (ILogger<Program> logger, HttpContext httpContext) =>
 {
-    logger.LogInformation("GET /healthz request received.");
+    var remoteIp = httpContext.Connection.RemoteIpAddress?.ToString();
+    var remotePort = httpContext.Connection.RemotePort;
+    var localIp = httpContext.Connection.LocalIpAddress?.ToString();
+
+    logger.LogInformation("■GET /healthz request received. RemoteIp: {RemoteIp}, RemotePort: {RemotePort}, LocalIp: {LocalIp}", remoteIp, remotePort, localIp);
     return Results.Ok(new { status = "ok" });
 });
 
-app.MapPost("/print", async ([FromForm] PrintRequestForm request, PrintCoordinator coordinator, ILogger<Program> logger, CancellationToken cancellationToken) =>
+// 印刷リクエストエンドポイント
+app.MapPost("/print", async ([FromForm] PrintRequestForm request,
+    PrintCoordinator coordinator,
+    ILogger<Program> logger,
+    HttpContext httpContext,
+    CancellationToken cancellationToken) =>
 {
-    logger.LogInformation("POST /print request received.");
+    var remoteIp = httpContext.Connection.RemoteIpAddress?.ToString();
+    var remotePort = httpContext.Connection.RemotePort;
+    var localIp = httpContext.Connection.LocalIpAddress?.ToString();
+
+    logger.LogInformation("■POST /print request received. RemoteIp: {RemoteIp}, RemotePort: {RemotePort}, LocalIp: {LocalIp}", remoteIp, remotePort, localIp);
 
     var result = await coordinator.PrintAsync(request, cancellationToken);
 
@@ -69,6 +85,8 @@ finally
 {
     Log.CloseAndFlush();
 }
+
+// Initialize server log if it hasn't been initialized yet
 
 static void InitializeServerLogIfNeeded()
 {
