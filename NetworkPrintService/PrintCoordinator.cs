@@ -58,12 +58,12 @@ public sealed class PrintCoordinator(ILogger<PrintCoordinator> logger)
 
 
         //// XML印刷設定名からPrintInfo印刷対象プリンタを解決します。
-        PrinterInfo? printTarget = ResolvePrintTarget(_printProcess, request.DeviceConfigXMLname);
+        PrinterInfo? printTarget = ResolvePrintTarget(_printProcess, request.DeviceConfigXMLname, logger);
 
         if (String.IsNullOrWhiteSpace(request.DeviceConfigXMLname)==false)
         {
             if (printTarget is null)
-            {
+            { 
                 logger.LogError($"▼deviceName '{request.DeviceConfigXMLname}' がプリンタ設定フォルダ \"{StageServerConfig.Config.PrintersConfigFolder}\" に見つかりません");
                 return PrintExecutionResult.BadRequest($"deviceName '{request.DeviceConfigXMLname}' がプリンタ設定フォルダ \"{StageServerConfig.Config.PrintersConfigFolder}\" に見つかりません。");
             }
@@ -71,15 +71,15 @@ public sealed class PrintCoordinator(ILogger<PrintCoordinator> logger)
             {
                 if (!printTarget.Ready || printTarget.IsPrinterFailure)
                 {
-                    logger.LogError($"▼指定プリンタは利用不可です。Ready={printTarget.Ready}, IsPrinterFailure={printTarget.IsPrinterFailure}");
-                    return PrintExecutionResult.Failed($"指定プリンタは利用不可です。Ready={printTarget.Ready}, IsPrinterFailure={printTarget.IsPrinterFailure}", StatusCodes.Status503ServiceUnavailable);
+                    logger.LogError($"▼指定プリンタ \"{printTarget.PrinterXmlFileName}\" は利用不可です。理由：Ready={printTarget.Ready}(falseの場合はｲﾍﾞﾝﾄﾋﾞｭｰｱを確認), IsPrinterFailure={printTarget.IsPrinterFailure}");
+                    return PrintExecutionResult.Failed($"指定プリンタ  \"{printTarget.PrinterXmlFileName}\" は利用不可です。理由：Ready={printTarget.Ready}(falseの場合はｲﾍﾞﾝﾄﾋﾞｭｰｱを確認), IsPrinterFailure={printTarget.IsPrinterFailure}", StatusCodes.Status503ServiceUnavailable);
                 }
 
             }
 
         }
 
-
+        //// 受信した画像ファイルを一時ファイルとして保存します。
         var extension = Path.GetExtension(request.ImageFile.FileName);
         if (string.IsNullOrWhiteSpace(extension))
         {
@@ -188,10 +188,24 @@ public sealed class PrintCoordinator(ILogger<PrintCoordinator> logger)
         return printers.FirstOrDefault(p => EqualsIgnoreCase(p.PrinterXmlFileName, fallbackConfigName));
     }
 
-    private static PrinterInfo? ResolvePrintTarget(PrintProcess printProcess, string deviceName)
+    /// <summary>
+    /// 指定したデバイス名に一致するプリンター情報を印刷プロセスから解決します。
+    /// </summary>
+    /// <remarks>デバイス名は前後の空白を除去して照合されます。照合は大文字と小文字を区別しません。</remarks>
+    /// <param name="printProcess">検索対象のプリンター情報を提供する印刷プロセス。</param>
+    /// <param name="deviceName">照合に使用するデバイス名。</param>
+    /// <param name="logger">準備が整っていないプリンターを記録するロガー。</param>
+    /// <returns>プリンター名、別名、ショートカット名、または XML ファイル名が一致した最初の <c>PrinterInfo</c>。一致しない場合は <see langword="null"/>。</returns>
+    private static PrinterInfo? ResolvePrintTarget(PrintProcess printProcess, string deviceName, ILogger logger)
     {
         var device = deviceName.Trim();
+        // すべてのプリンター情報を取得します。
         var printers = printProcess.GetPrinterInfos(false);
+
+        foreach (var notReady in printers.Where(p => !p.Ready))
+        {
+            logger.LogError($"▼プリンタ定義ファイル \"{notReady.PrinterXmlFileName}\" のプリンタ \"{notReady.PrinterName}\" は準備が整っていません。Ready={notReady.Ready}, IsPrinterFailure={notReady.IsPrinterFailure}");
+        }
 
         var matched = printers.FirstOrDefault(p =>
             EqualsIgnoreCase(p.PrinterName, device) ||
