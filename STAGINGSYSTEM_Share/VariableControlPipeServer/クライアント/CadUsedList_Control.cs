@@ -1,39 +1,20 @@
-﻿using SasaLib.PIPE;
-using SasaLib.VariableControlPipeServer;
-using System;
-using System.Collections.Generic;
-using System.Diagnostics.Eventing.Reader;
-using System.IO;
-using System.IO.Pipes;
-using System.Text;
-using System.Threading.Tasks;
-using System.Windows.Forms;
-using Windows.Networking;
-using Windows.UI.WebUI;
-using EnvDTE;
-
-using Microsoft.VisualStudio.OLE.Interop;
-
-
-
-
-#if NETCOREAPP
-using MethodInvoker = System.Windows.Forms.MethodInvoker;
+﻿using SasaLib.VariableControlPipeServer;
+using SasaLib.VariableControlPipeServer.Client;
 using System.Runtime.Versioning;
-#endif
+using System.Windows.Forms;
+using MethodInvoker = System.Windows.Forms.MethodInvoker;
 
 namespace SasaLib.VariableControlPipeClient
 {
-#if NETCOREAPP
+    /// <summary>
+    /// 各 CAD アドインの TCP ストリームサーバーへ問い合わせを行う一覧コントロール
+    /// </summary>
     [SupportedOSPlatform("windows")]
-#endif
     public partial class CadUsedList_Control : UserControl
     {
         public Action<string> WriteLine;
 
         public int SleepSec { get; set; } = 120;
-
-        // 全チェック状態保持
 
         public bool InventorLoopcheckMode;
         public bool AutocadLoopcheckMode;
@@ -41,58 +22,30 @@ namespace SasaLib.VariableControlPipeClient
         public bool SoliworksLoopcheckMode;
         public bool RegistClientLoopcheckMode;
 
-        //string InventorPIPENAME = "InventorTOYOaddin";
-        //string AutoCadPIPENAME = "AutoCadTOYOaddin";
-        //string SolidWorksPIPENAME = "SolidworksTOYOaddin";
+        /// <summary>接続先ポート（設定で上書き可能。既定は VariableControlPorts）</summary>
+        public int InventorPort { get; set; } = VariableControlPorts.Inventor;
+        public int AutoCadPort { get; set; } = VariableControlPorts.AutoCad;
+        public int AutodeskVaultPort { get; set; } = VariableControlPorts.AutodeskVault;
+        public int SolidWorksPort { get; set; } = VariableControlPorts.SolidWorks;
+        public int RegistClientPort { get; set; } = VariableControlPorts.RegistClient;
 
-        public string InventorPIPENAME { get; set; } = "Inventor2025TOYOaddin";
+        /// <summary>ハンドシェイク文字列（サーバー側 CommitConfig と一致させる）</summary>
+        public string InventorHandShake { get; set; } = "CMDINV";
+        public string AutoCadHandShake { get; set; } = "CMDACAD";
+        public string AutodeskVaultHandShake { get; set; } = "CMDVLT";
+        public string SolidWorksHandShake { get; set; } = "CMDSW";
+        public string RegistClientHandShake { get; set; } = "CMDREG";
 
-        public string AutoCadPIPENAME { get; set; } = "AutoCad2025TOYOaddin";
+        /// <summary>通信タイムアウト（ミリ秒）</summary>
+        public int TimeoutMs { get; set; } = 1500;
 
-
-        public string AutodeskVaultPIPENAME { get; set; } = "Vault2025TOYOaddin";
-
-        public string SolidWorksPIPENAME { get; set; } = "SolidworksTOYOaddin";
-
-        public string RegistClientPIPENAME { get; set; } = "ToyoRegistClient";
-
-        /// <summary>
-        /// 
-        /// </summary>
         public List<string> hosts { get; set; } = new List<string>
         {
-            //"note-00248",
-            "192.168.7.10",
-            "MPB01",
-            "MPB03",
-            "MPC01",
-            "MPC02",
-            "MPC03",
-            "MPC04",
-            "MPC05",
-            "MPC06",
-            "MPC07",
-            "MPC08",
-            "MPC09",
-            "MPC10",
-            "MPC11",
-            "MPC12",
-            "MPC13",
-            "MPC14",
-            "MPC15",
-            "MPC16",
-            "MPC17",
-            "MPC18",
-            "MPC19",
-            "MPC20",
-            "MPC21",
-            "MPC22",
-            "MPC23",
-            "MPC24",
-            "MPC25",
-            "MPC26",
-            "MPC27",
-            "MPC28",
+            "DESK-00600",
+            "192.168.1.93", "MPB03",
+            "MPC01", "MPC02", "MPC03", "MPC04", "MPC05", "MPC06", "MPC07", "MPC08", "MPC09", "MPC10",
+            "MPC11", "MPC12", "MPC13", "MPC14", "MPC15", "MPC16", "MPC17", "MPC18", "MPC19", "MPC20",
+            "MPC21", "MPC22", "MPC23", "MPC24", "MPC25", "MPC26", "MPC27", "MPC28",
         };
 
         /// <summary>
@@ -105,19 +58,12 @@ namespace SasaLib.VariableControlPipeClient
 
             InitializeComponent();
 
-#if NETCOREAPP
             this.DoubleBuffered = true;
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
-#endif
 
             ValueSetGet_panel.Visible = VariableControlPipeServer.Properties.Settings.Default.ShowSetGetValuePanel;
         }
 
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
         private void CadUsedList_Control_Load(object sender, EventArgs e)
         {
             this.WriteLine = ClientLogWrite;
@@ -132,516 +78,186 @@ namespace SasaLib.VariableControlPipeClient
         private void Host_CheckedListBox_Clear(CheckedListBox checkedListBox)
         {
             checkedListBox.Items.Clear();
-
-            for (int i = 0; i < hosts.Count; i++)
-            {
-                checkedListBox.Items.Add(hosts[i]);
-            }
-
+            foreach (string h in hosts) checkedListBox.Items.Add(h);
         }
 
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="msg"></param>
         private void ClientLogWrite(string msg)
         {
             MethodInvoker method = () =>
-            {                        /// UIを操作する処理
-                try
-                {
-                    LogTextBox.AppendText($"{DateTime.Now}:" + msg + "\r\n");
-                }
-                catch { }
-
+            {
+                try { LogTextBox.AppendText($"{DateTime.Now}:" + msg + "\r\n"); } catch { }
             };
             if (InvokeRequired) { Invoke(method); } else { method(); }
         }
 
-
-        // ----------------------------------------------------------------------------------- //
+        private void UiInvoke(Action action)
+        {
+            if (InvokeRequired) { Invoke(action); } else { action(); }
+        }
 
         /// <summary>
-        /// サーバーホスト検索開始
+        /// 型付きクライアントを生成する
         /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
+        private VariableControlStreamClient CreateClient(string hostname, int port, string handShake)
+            => new VariableControlStreamClient(hostname, port, handShake) { TimeoutMs = TimeoutMs };
+
+        // ----------------------------------------------------------------------------------- //
+        // 利用状況チェック
+
+        private async Task HostCheckLoopAsync(string label, CheckedListBox listBox, int port, string handShake, Func<bool> loopMode)
+        {
+            do
+            {
+                WriteLine($"{label}利用状況ﾁｪｯｸ開始・・");
+                Host_CheckedListBox_Clear(listBox);
+                await CheckArrivedHostCheckBoxesAsync(listBox, port, handShake);
+                WriteLine($"{label}利用状況ﾁｪｯｸ終了。ﾘﾋﾟｰﾄﾓｰﾄﾞ{loopMode()}");
+
+                if (loopMode())
+                {
+                    await Task.Delay(SleepSec * 1000);
+                    WriteLine($"{SleepSec} * 1000 sec経過しました。実行開始");
+                }
+            }
+            while (loopMode());
+        }
+
         private async void Inventor_hostCheck_button_Click(object sender, EventArgs e)
         {
             InventorLoopcheckMode = false;
-
-            do
-            {
-                // ダメなコード
-                // イベントハンドラー内では Task.Run を使わない。ChatGPTからの教え
-                //await Task.Run(() =>
-                //{
-                //    MethodInvoker method = () =>
-                //    {
-                //        //コントロールに対する処理
-                //        WriteLine($"Inventor利用状況ﾁｪｯｸ開始・・");
-                //        Host_CheckedListBox_Clear(Inventor_Host_CheckedListBox);
-
-                //        var result = CheckArrivedHostCheckBoxesAsync(Inventor_Host_CheckedListBox, InventorPIPENAME, objectConvNew: ObjectCovNew_checkBox.Checked);
-
-                //        WriteLine($"Inventor利用状況ﾁｪｯｸ終了。ﾘﾋﾟｰﾄﾓｰﾄﾞ{InventorLoopcheckMode}");
-                //    };
-                //    if (InvokeRequired) { Invoke(method); } else { method(); }
-                //});
-                /*
-                 *  非同期処理（async/await）との違い
-                    特徴	        Task.Run	                    async/await（非同期）
-                    対象処理	    CPUバウンド（重い計算など）	    I/Oバウンド（通信、DB、ファイルなど）
-                    処理スレッド	別スレッド（スレッドプール）	非同期で待機、スレッド使わない
-                    利点	        UIスレッドをブロックしない	    非同期的に待機・効率的
-                    スレッド使用	使う（スレッドリソースを消費）	基本的に使わない（コルーチン的）
-                 */
-
-
-                WriteLine("Inventor利用状況ﾁｪｯｸ開始・・");
-                Host_CheckedListBox_Clear(Inventor_Host_CheckedListBox);
-
-                await CheckArrivedHostCheckBoxesAsync(Inventor_Host_CheckedListBox, InventorPIPENAME, objectConvNew: ObjectCovNew_checkBox.Checked);
-
-                WriteLine($"Inventor利用状況ﾁｪｯｸ終了。ﾘﾋﾟｰﾄﾓｰﾄﾞ{InventorLoopcheckMode}");
-
-                if (InventorLoopcheckMode)
-                {
-                    await Task.Delay(SleepSec * 1000);
-                    WriteLine($"{SleepSec} * 1000 sec経過しました。実行開始");
-                }
-            }
-            while (InventorLoopcheckMode);
+            await HostCheckLoopAsync("Inventor", Inventor_Host_CheckedListBox, InventorPort, InventorHandShake, () => InventorLoopcheckMode);
         }
 
-        // ----------------------------------------------------------------------------------- //
-
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
         private async void AutoCad_hostCheck_button_Click(object sender, EventArgs e)
         {
             AutocadLoopcheckMode = false;
-            do
-            {
-                await Task.Run(() =>
-                {
-                    MethodInvoker method = () =>
-                    {
-                        // コントロールに対する処理
-                        WriteLine($"AutoCad利用状況ﾁｪｯｸ開始・・");
-                        Host_CheckedListBox_Clear(AutoCad_Host_CheckedListBox);
-                        var result = CheckArrivedHostCheckBoxesAsync(AutoCad_Host_CheckedListBox, AutoCadPIPENAME, objectConvNew: ObjectCovNew_checkBox.Checked);
-                        WriteLine($"AutoCad利用状況ﾁｪｯｸ終了。ﾘﾋﾟｰﾄﾓｰﾄﾞ{InventorLoopcheckMode}");
-                    };
-                    if (InvokeRequired) { Invoke(method); } else { method(); }
-                });
-
-                if (AutocadLoopcheckMode)
-                {
-                    await Task.Delay(SleepSec * 1000);
-                    WriteLine($"{SleepSec} * 1000 sec経過しました。実行開始");
-                }
-            }
-            while (AutocadLoopcheckMode);
+            await HostCheckLoopAsync("AutoCad", AutoCad_Host_CheckedListBox, AutoCadPort, AutoCadHandShake, () => AutocadLoopcheckMode);
         }
 
-        // ----------------------------------------------------------------------------------- //
-
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
         private async void AutodeskVault_hostCheck_button_Click(object sender, EventArgs e)
         {
             AutodeskVaultLoopcheckMode = false;
-            do
-            {
-                await Task.Run(() =>
-                {
-                    MethodInvoker method = () =>
-                    {
-                        // コントロールに対する処理
-                        WriteLine($"AutodeskVault利用状況ﾁｪｯｸ開始・・");
-                        Host_CheckedListBox_Clear(AutodeskVault_Host_CheckedListBox);
-                        var result = CheckArrivedHostCheckBoxesAsync(AutodeskVault_Host_CheckedListBox, AutodeskVaultPIPENAME, objectConvNew: ObjectCovNew_checkBox.Checked);
-                        WriteLine($"AutodeskVault利用状況ﾁｪｯｸ終了。ﾘﾋﾟｰﾄﾓｰﾄﾞ{InventorLoopcheckMode}");
-                    };
-                    if (InvokeRequired) { Invoke(method); } else { method(); }
-                });
-
-                if (AutodeskVaultLoopcheckMode)
-                {
-                    await Task.Delay(SleepSec * 1000);
-                    WriteLine($"{SleepSec} * 1000 sec経過しました。実行開始");
-                }
-            }
-            while (AutodeskVaultLoopcheckMode);
+            await HostCheckLoopAsync("AutodeskVault", AutodeskVault_Host_CheckedListBox, AutodeskVaultPort, AutodeskVaultHandShake, () => AutodeskVaultLoopcheckMode);
         }
 
-        // ----------------------------------------------------------------------------------- //
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
         private async void SolidWorks_hostCheck_button_Click(object sender, EventArgs e)
         {
             SoliworksLoopcheckMode = false;
-
-            do
-            {
-                await Task.Run(() =>
-                {
-                    MethodInvoker method = () =>
-                    {
-                        WriteLine($"Solidworks利用状況ﾁｪｯｸ開始・・");
-                        // コントロールに対する処理
-                        Host_CheckedListBox_Clear(SolidWorks_Host_CheckedListBox);
-                        var result = CheckArrivedHostCheckBoxesAsync(SolidWorks_Host_CheckedListBox, RegistClientPIPENAME, objectConvNew: ObjectCovNew_checkBox.Checked);
-                        WriteLine($"Solidworks利用状況ﾁｪｯｸ終了。ﾘﾋﾟｰﾄﾓｰﾄﾞ{InventorLoopcheckMode}");
-                    };
-                    if (InvokeRequired) { Invoke(method); } else { method(); }
-                });
-
-                if (SoliworksLoopcheckMode)
-                {
-                    await Task.Delay(SleepSec * 1000);
-                    WriteLine($"{SleepSec} * 1000 sec経過しました。実行開始");
-                }
-            }
-            while (SoliworksLoopcheckMode);
+            await HostCheckLoopAsync("Solidworks", SolidWorks_Host_CheckedListBox, SolidWorksPort, SolidWorksHandShake, () => SoliworksLoopcheckMode);
         }
-
-        // ----------------------------------------------------------------------------------- //
 
         private async void RegistClient_hostCheck_button_Click(object sender, EventArgs e)
         {
             RegistClientLoopcheckMode = false;
-
-            do
-            {
-                await Task.Run(() =>
-                {
-                    MethodInvoker method = () =>
-                    {
-                        WriteLine($"図面承認・登録ツール利用状況ﾁｪｯｸ開始・・");
-                        // コントロールに対する処理
-                        Host_CheckedListBox_Clear(RegistClient_Host_CheckedListBox);
-                        var result = CheckArrivedHostCheckBoxesAsync(RegistClient_Host_CheckedListBox, RegistClientPIPENAME, objectConvNew: ObjectCovNew_checkBox.Checked);
-                        WriteLine($"図面承認・登録ツール利用状況ﾁｪｯｸ終了。ﾘﾋﾟｰﾄﾓｰﾄﾞ{RegistClientLoopcheckMode}");
-                    };
-                    if (InvokeRequired) { Invoke(method); } else { method(); }
-                });
-
-                if (RegistClientLoopcheckMode)
-                {
-                    await Task.Delay(SleepSec * 1000);
-                    WriteLine($"{SleepSec} * 1000 sec経過しました。実行開始");
-                }
-            }
-            while (RegistClientLoopcheckMode);
+            await HostCheckLoopAsync("図面承認・登録ツール", RegistClient_Host_CheckedListBox, RegistClientPort, RegistClientHandShake, () => RegistClientLoopcheckMode);
         }
 
-        // ----------------------------------------------------------------------------------- //
-
         /// <summary>
-        /// ■CommitConfig.Configオブジェクト値の調査
+        /// 全ホストの疎通をチェックし一覧に反映する
         /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
-        private async void Inventor_CommitConfigConfig_button_Click(object sender, EventArgs e)
-        {
-            InventorLoopcheckMode = false;
-
-            do
-            {
-                await Task.Run(() =>
-                {
-                    MethodInvoker method = () =>
-                    {
-                        //コントロールに対する処理
-                        WriteLine($"ﾁｪｯｸ開始・・");
-
-                        Host_CheckedListBox_Clear(Inventor_Host_CheckedListBox);
-
-                        var result = CheckArrivedHostCheckBoxesAsync(Inventor_Host_CheckedListBox, InventorPIPENAME, objectConvNew: ObjectCovNew_checkBox.Checked);
-
-                        WriteLine($"ﾁｪｯｸ終了。ﾘﾋﾟｰﾄﾓｰﾄﾞ{InventorLoopcheckMode}");
-                    };
-                    if (InvokeRequired) { Invoke(method); } else { method(); }
-                });
-
-                if (InventorLoopcheckMode)
-                {
-                    await Task.Delay(SleepSec * 1000);
-                    WriteLine($"{SleepSec} * 1000 sec経過しました。実行開始");
-                }
-            }
-            while (InventorLoopcheckMode);
-        }
-
-
-        // ----------------------------------------------------------------------------------- //
-
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="checkBoxListboxSource"></param>
-        /// <param name="PIPENAME"></param>
-        /// <param name="objectConvNew"></param>
-        /// <returns></returns>
-        private async Task CheckArrivedHostCheckBoxesAsync(CheckedListBox checkBoxListboxSource, string PIPENAME, bool objectConvNew = false)
+        private async Task CheckArrivedHostCheckBoxesAsync(CheckedListBox listBox, int port, string handShake)
         {
             for (int i = 0; i < hosts.Count; i++)
             {
-                var result = await Onehost_CheckAsync(hosts[i], PIPENAME, objectConvNew, WriteLine: WriteLine);
-
-
-                if (result != null)
+                string result = await Onehost_CheckAsync(hosts[i], port, handShake, WriteLine);
+                int idx = i;
+                UiInvoke(() =>
                 {
-                    //WriteLine($"◇[ﾊﾟｲﾌﾟｸﾗｲｱﾝﾄUI] ｺﾝﾄﾛｰﾙ名:{checkBoxListboxSource.Name} count={i} {checkBoxListboxSource.Items[i]}, {hostname}:{PIPENAME} {output} ");
-                    checkBoxListboxSource.SetItemChecked(i, true);
-                    checkBoxListboxSource.Items[i] = $"〇{hosts[i]}:{result}";
-                }
-                else
-                {
-                    //WriteLine($"◇[ﾊﾟｲﾌﾟｸﾗｲｱﾝﾄUI] ｺﾝﾄﾛｰﾙ名:{checkBoxListboxSource.Name} count={i} {checkBoxListboxSource.Items[i]}, {hostname}:{PIPENAME} みつかりません ");
-                    checkBoxListboxSource.SetItemChecked(i, false);
-                    checkBoxListboxSource.Items[i] = $"×{hosts[i]}";
-                }
-            }
-        }
-
-        private async Task CheckArrivedHostCheckBoxesAsync2(CheckedListBox checkBoxListboxSource, string PIPENAME, bool objectConvNew = false)
-        {
-
-            // 各ホストに対してタスクを作成
-            var tasks = hosts.Select(host =>
-                Task.Run(async () =>
-                {
-                    string result = await Onehost_CheckAsync(host, PIPENAME);
-                    return (host, result);
-                })
-            ).ToList();
-
-            // タスクが完了した順に処理
-            while (tasks.Count > 0)
-            {
-                // いずれか1つが完了するのを待つ
-                var finishedTask = await Task.WhenAny(tasks);
-                tasks.Remove(finishedTask);
-
-                var (host, result) = await finishedTask;
-
-                Console.WriteLine($"{host} → {result}");
-
-                //// UIスレッドでListBoxに追加
-                //if (checkBoxListboxSource.InvokeRequired)
-                //{
-                //    checkBoxListboxSource.Invoke(new Action(() =>
-                //        checkBoxListboxSource.Items.Add($"{host} → {result}")
-                //    ));
-                //}
-                //else
-                //{
-                //    checkBoxListboxSource.Items.Add($"{host} → {result}");
-                //}
-
+                    if (result != null)
+                    {
+                        listBox.SetItemChecked(idx, true);
+                        listBox.Items[idx] = $"〇{hosts[idx]}:{result}";
+                    }
+                    else
+                    {
+                        listBox.SetItemChecked(idx, false);
+                        listBox.Items[idx] = $"×{hosts[idx]}";
+                    }
+                });
             }
         }
 
         /// <summary>
-        /// 
+        /// 1 ホストの疎通確認。利用者と起動時刻の文字列を返す（到達不能なら null）
         /// </summary>
-        /// <param name="hostname"></param>
-        /// <param name="PIPENAME"></param>
-        /// <param name="objectConvNew"></param>
-        /// <returns></returns>
-        /// <exception cref="ArgumentException"></exception>
-        public async Task<string> Onehost_CheckAsync(string hostname, string PIPENAME, bool objectConvNew = true, Action<string> WriteLine = null)
+        public async Task<string> Onehost_CheckAsync(string hostname, int port, string handShake, Action<string> WriteLine = null)
         {
             if (WriteLine == null) WriteLine = DebugConsole.WriteLine;
-
-            if (string.IsNullOrWhiteSpace(hostname) || string.IsNullOrWhiteSpace(PIPENAME))
-            {
-                throw new ArgumentException("ホスト名またはパイプ名が空白です。");
-            }
+            if (string.IsNullOrWhiteSpace(hostname)) throw new ArgumentException("ホスト名が空白です。");
 
             try
             {
-                string resultStr = null;
+                var client = CreateClient(hostname, port, handShake);
+                string userFullName = await client.GetCurrentDomainUserFullNameAsync();
+                string startUp;
+                try { startUp = await client.GetStartUpDateTimeAsync(); } catch { startUp = null; }
 
-                VariableControlPipeClient oVCPipeClient = new VariableControlPipeClient("", "", "", false, hostname, PIPENAME, 1500, 10000);
-
-                // 非同期メソッドを .Result で戻り値を取り出すな .Result や .Wait() は避けてすべて await を使用
-                string result_UserDomainFullName = await oVCPipeClient.GetZeroValue_DataCommandAsync(CMDNAME.GetCurrentUserDomainFullName, WriteLine: WriteLine);
-
-                if (result_UserDomainFullName == null)
-                    return null;
-
-                object startDateTImeObj;
-
-                // 非同期メソッドを .Result で戻り値を取り出すな .Result や .Wait() は避けてすべて await を使用
-                startDateTImeObj = await oVCPipeClient.GetValueAndValueType_DataCommandAsync(CMDNAME.StartUpDateTime, objectConvNew: objectConvNew, WriteLine: WriteLine);
-
-                if (result_UserDomainFullName != null && startDateTImeObj != null)
-                {
-                    resultStr = $"{result_UserDomainFullName} | 開始:{(DateTime)startDateTImeObj}";
-                }
-                else if (result_UserDomainFullName != null && startDateTImeObj == null)
-                {
-                    resultStr = $"{result_UserDomainFullName} | 開始時刻不明";
-
-                }
-
-                return resultStr;
-
-
-                //if (output != null)
-                //{
-                //    //WriteLine($"◇[ﾊﾟｲﾌﾟｸﾗｲｱﾝﾄUI] ｺﾝﾄﾛｰﾙ名:{checkBoxListboxSource.Name} count={i} {checkBoxListboxSource.Items[i]}, {hostname}:{PIPENAME} {output} ");
-                //    return resultStr;
-                //}
-                //else
-                //{
-                //    //WriteLine($"◇[ﾊﾟｲﾌﾟｸﾗｲｱﾝﾄUI] ｺﾝﾄﾛｰﾙ名:{checkBoxListboxSource.Name} count={i} {checkBoxListboxSource.Items[i]}, {hostname}:{PIPENAME} みつかりません ");
-                //    return null;
-                //}
-
+                return startUp != null ? $"{userFullName} | 開始:{startUp}" : $"{userFullName} | 開始時刻不明";
             }
             catch (Exception ex)
             {
-                WriteLine($"※CheckArrivedHostCheckBoxesAsync(..)内にて例外検知 {ex.Message}");
-
+                WriteLine($"※Onehost_CheckAsync({hostname}:{port}) {ex.Message}");
                 return null;
             }
         }
 
+        // ----------------------------------------------------------------------------------- //
+        // CommitConfig 値の取得・設定
 
         /// <summary>
         /// CommitConfig.Config オブジェクト パラメータ・フィールド値
         /// </summary>
-        /// <param name="checkBoxListboxSource"></param>
-        /// <param name="PIPENAME"></param>
-        /// <param name="CommitConfig_ParamaterName"></param>
-        /// <returns></returns>
-        private async Task CheckCOMMITCONFIG_VAULE(bool setmode, CheckedListBox checkBoxListboxSource, string PIPENAME, string CommitConfig_ParamaterName, string CommitConfigValue)
+        private async Task CheckCOMMITCONFIG_VAULE(bool setmode, CheckedListBox listBox, int port, string handShake, string paramName, string value)
         {
-            if (setmode == true && (string.IsNullOrWhiteSpace(CommitConfig_ParamaterName) || string.IsNullOrWhiteSpace(CommitConfigValue)))
+            if (setmode && (string.IsNullOrWhiteSpace(paramName) || string.IsNullOrWhiteSpace(value)))
             {
-                WriteLine($"オーダーエラー 入力値が想定外");
+                WriteLine("オーダーエラー 入力値が想定外");
                 return;
             }
 
-            CheckedListBox.CheckedIndexCollection CheckedIndices = checkBoxListboxSource.CheckedIndices;
-
-            int i = 0;
-            foreach (var checkedNumber in CheckedIndices)
+            foreach (int idx in listBox.CheckedIndices.Cast<int>().ToList())
             {
-                i++;
-                string hostname = hosts[(int)checkedNumber];
-
-                var output = await Task.Run(() =>
+                string hostname = hosts[idx];
+                string output;
+                try
                 {
-                    DoEvents.Run();
-                    VariableControlPipeClient oVCPipeClient = new VariableControlPipeClient("", "", "", false, hostname, PIPENAME);
-                    string result_UserDomainFullName = oVCPipeClient.GetZeroValue_DataCommandAsync(CMDNAME.GetCurrentUserDomainFullName, WriteLine: WriteLine).Result;
-
-                    if (result_UserDomainFullName == null)
-                        return null;
-
-                    object resutlValue;
-
-                    resutlValue = oVCPipeClient.GetSetValueAndValueType_DataCommandAsync(CommitConfig_ParamaterName, setmode, CommitConfigValue, objectConvNew: ObjectCovNew_checkBox.Checked, WriteLine: WriteLine).Result;
-                    //resutlValue = oVCPipeClient.GetSetValueAndValueType_DataCommand(CommitConfig_ParamaterName, setmode, CommitConfigValue, objectConvNew: ObjectCovNew_checkBox.Checked, WriteLine: WriteLine);
-
-                    if (resutlValue != null)
-                    {
-                        KeyValuePair<string, object> anser = (KeyValuePair<string, object>)resutlValue;
-                        string resultStr = $"型({anser.Key})　, 値：{anser.Value}";
-                        return resultStr;
-                    }
-                    else
-                    {
-                        return $"フィールドまたはパラメータ \"{CommitConfig_ParamaterName}\" は存在しません";
-                    }
-
-                });
-
-                if (output != null)
-                {
-                    MethodInvoker method = () =>
-                    {
-                        // コントロールに対する処理
-                        checkBoxListboxSource.Items[(int)checkedNumber] = $"〇{hostname}:{output}";
-                    };
-                    if (InvokeRequired) { Invoke(method); } else { method(); }
+                    var client = CreateClient(hostname, port, handShake);
+                    var info = setmode ? await client.SetValueAsync(paramName, value) : await client.GetValueAsync(paramName);
+                    output = $"型({info.TypeName})　, 値：{info.Value}";
                 }
-                else
+                catch (VariableControlException ex)
                 {
-                    MethodInvoker method = () =>
-                    {
-                        // コントロールに対する処理
-                        checkBoxListboxSource.Items[(int)checkedNumber] = $"×{hostname}";
-                    };
-                    if (InvokeRequired) { Invoke(method); } else { method(); }
+                    output = $"フィールドまたはパラメータ \"{paramName}\" : {ex.Message}";
                 }
+                catch (Exception ex)
+                {
+                    WriteLine($"※{hostname}:{port} {ex.Message}");
+                    output = null;
+                }
+
+                UiInvoke(() => listBox.Items[idx] = output != null ? $"〇{hostname}:{output}" : $"×{hostname}");
             }
         }
 
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="fullFileName"></param>
-        /// <param name="fileVersionType"></param>
-        /// <param name="outputGetVersionInfo"></param>
-        //private void ShowFileVerson(string fullFileName, string hostname, string PipeName, string CurrentUserDomainUserFUllName, string fileVersionType, string outputGetVersionInfo)
-        //{
-        //    WriteLine("");
-        //    WriteLine($"\tﾎｽﾄ名:{hostname} ﾕｰｻﾞｰ名:{CurrentUserDomainUserFUllName} 接続先ﾊﾟｲﾌﾟ名:{PipeName}");
-        //    WriteLine($"\t調査対象 : \"{fullFileName}\"");
-        //    WriteLine($"\tGetVersionInfo({fileVersionType}) : \"{outputGetVersionInfo}\"");
-        //}
+        private async void CommitConfig_GetSet_button_Click(object sender, EventArgs e)
+        {
+            bool setmode = SetMode_checkBox.Checked;
+            string name = CommitConfigParameterName_comboBox.Text;
+            string value = CommitConfigValue_comboBox.Text;
 
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="fullFileName"></param>
-        /// <param name="fileHashType"></param>
-        /// <param name="fileHash"></param>
-        //private void ShowFileHash(string fullFileName, string hostname, string PipeName, string CurrentUserDomainUserFUllName, string fileHashType, string fileHash)
-        //{
-        //    WriteLine("");
-        //    WriteLine($"\tﾎｽﾄ名:{hostname} ﾕｰｻﾞｰ名:{CurrentUserDomainUserFUllName} 接続先ﾊﾟｲﾌﾟ名:{PipeName}");
-        //    WriteLine($"\t調査対象 : \"{fullFileName}\"");
-        //    WriteLine($"\tCheckFileHash({fileHashType}) : \"{fileHash}\"");
-        //}
+            await CheckCOMMITCONFIG_VAULE(setmode, Inventor_Host_CheckedListBox, InventorPort, InventorHandShake, name, value);
+            await CheckCOMMITCONFIG_VAULE(setmode, AutoCad_Host_CheckedListBox, AutoCadPort, AutoCadHandShake, name, value);
+            await CheckCOMMITCONFIG_VAULE(setmode, AutodeskVault_Host_CheckedListBox, AutodeskVaultPort, AutodeskVaultHandShake, name, value);
+            await CheckCOMMITCONFIG_VAULE(setmode, SolidWorks_Host_CheckedListBox, SolidWorksPort, SolidWorksHandShake, name, value);
+            await CheckCOMMITCONFIG_VAULE(setmode, RegistClient_Host_CheckedListBox, RegistClientPort, RegistClientHandShake, name, value);
+        }
 
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="fullFileName"></param>
-        /// <param name="hostname"></param>
-        /// <param name="CurrentUserDomainUserFUllName"></param>
-        /// <param name="fileTimeStampType"></param>
-        /// <param name="fileTimeStamp"></param>
-        //private void ShowFileTimeStamp(string fullFileName, string hostname, string PipeName, string CurrentUserDomainUserFUllName, string fileTimeStampType, string fileTimeStamp)
-        //{
-        //    WriteLine("");
-        //    WriteLine($"\tﾎｽﾄ名:{hostname} ﾕｰｻﾞｰ名:{CurrentUserDomainUserFUllName} 接続先ﾊﾟｲﾌﾟ名:{PipeName}");
-        //    WriteLine($"\t調査対象 : \"{fullFileName}\"");
-        //    WriteLine($"\tGetFileTimeStamp({fileTimeStampType}) : \"{fileTimeStamp}\"");
-        //}
+        private void CommitConfigValue_comboBox_TextUpdate(object sender, EventArgs e) { }
+
+        private void panel5_Paint(object sender, PaintEventArgs e) { }
 
         // ----------------------------------------------------------------------------------- //
 
-        /// <summary>
-        /// 
-        /// </summary>
         public void AllCheckStart(object sender, EventArgs e, bool repeat = false)
         {
             InventorLoopcheckMode = repeat;
@@ -656,696 +272,309 @@ namespace SasaLib.VariableControlPipeClient
         }
 
         // ----------------------------------------------------------------------------------- //
+        // バージョン・ハッシュ調査
 
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
+        private const string InventorAddinDll = @"C:\ProgramData\Autodesk\Inventor 2025\Addins\TOYOM\InventorTOYOaddinCommit.dll";
+        private const string AutoCadAddinDll = @"C:\ProgramData\AutocadTOYOaddin.DNet8\AutocadTOYOaddin.DNet8.dll";
+        private const string VaultAddinDll = @"C:\ProgramData\Autodesk\Vault 2025\Extensions\VaultClientTOYOaddin\VaultClientTOYOaddin.dll";
+        private const string SolidWorksAddinDll = @"C:\ProgramData\TOYOSOLIDWORKSADDIN\SolidworksTOYOaddinCommit.dll";
+
         private void CAD_Addin_Version_button_Click(object sender, EventArgs e)
         {
             WriteLine("CAD_Addin_Version_button_Click　調査開始");
-
-            string FullFileName = null;
-
-            // 
-            InventorLoopcheckMode = false;
-            FullFileName = GetAddinDllFileFullPath(InventorPIPENAME);
-
-            Host_CheckedListBox_Clear(Inventor_Host_CheckedListBox);
-            VersionOrHash_Check(Inventor_Host_CheckedListBox, InventorPIPENAME, FullFileName, CMDNAME.GetVersionInfo, "FileVersion");
-            Inventor_checkfile_textBox.Text = FullFileName;
-
-            //
-            AutocadLoopcheckMode = false;
-            FullFileName = @"C:\ProgramData\AutocadTOYOaddin.DNet8\AutocadTOYOaddin.DNet8.dll";
-
-            Host_CheckedListBox_Clear(AutoCad_Host_CheckedListBox);
-            VersionOrHash_Check(AutoCad_Host_CheckedListBox, AutoCadPIPENAME, FullFileName, CMDNAME.GetVersionInfo, "FileVersion");
-            Autocad_checkfile_textBox.Text = FullFileName;
-
-            //
-            AutodeskVaultLoopcheckMode = false;
-            FullFileName = @"C:\ProgramData\Autodesk\Vault 2025\Extensions\VaultClientTOYOaddin\VaultClientTOYOaddin.dll";
-
-            Host_CheckedListBox_Clear(AutodeskVault_Host_CheckedListBox);
-            VersionOrHash_Check(AutodeskVault_Host_CheckedListBox, AutodeskVaultPIPENAME, FullFileName, CMDNAME.GetVersionInfo, "FileVersion");
-            AutodeskVault_checkfile_textBox.Text = FullFileName;
-
-            //
-            SoliworksLoopcheckMode = false;
-
-            FullFileName = @"C:\ProgramData\TOYOSOLIDWORKSADDIN\SolidworksTOYOaddinCommit.dll";
-
-            Host_CheckedListBox_Clear(SolidWorks_Host_CheckedListBox);
-            VersionOrHash_Check(SolidWorks_Host_CheckedListBox, SolidWorksPIPENAME, FullFileName, CMDNAME.GetVersionInfo, "FileVersion");
-            Solidworks_checkfile_textBox.Text = FullFileName;
-
+            RunVersionOrHashAll(CMDNAME.GetVersionInfo, InventorAddinDll, AutoCadAddinDll, VaultAddinDll, SolidWorksAddinDll);
             Host_CheckedListBox_Clear(RegistClient_Host_CheckedListBox);
-
         }
 
-        private string GetAddinDllFileFullPath(string pipeName)
-        {
-            string FullFileName = null;
-
-            if (pipeName == "InventorTOYOaddin")
-                FullFileName = @"C:\ProgramData\Autodesk\Inventor addins\TOYOM\InventorTOYOaddinCommit\InventorTOYOaddinCommit.dll";
-
-            else if (pipeName == "Inventor2025TOYOaddin")
-                FullFileName = @"C:\ProgramData\Autodesk\Inventor 2025\Addins\TOYOM\InventorTOYOaddinCommit.dll";
-
-            else if (pipeName == "AutoCadTOYOaddin")
-                FullFileName = @"C:\ProgramData\TOYOACADCONNECTOR\TOYOACAD2015COMMITTOOL.dll";
-
-            else if (pipeName == "AutoCad2025TOYOaddin")
-                FullFileName = @"C:\ProgramData\AutocadTOYOaddin.DNet8\AutocadTOYOaddin.DNet8.dll";
-
-            else if (pipeName == "VaultVaultTOYOaddin")
-                FullFileName = @"C:\ProgramData\Autodesk\Vault 2022\Extensions\VaultClientTOYOaddin\VaultClientTOYOaddin.dll";
-
-            else if (pipeName == "Vault2025TOYOaddin")
-                FullFileName = @"C:\ProgramData\Autodesk\Vault 2025\Extensions\VaultClientTOYOaddin\VaultClientTOYOaddin.dll";
-
-            else if (pipeName == "SolidworksTOYOaddin")
-                FullFileName = @"C:\ProgramData\TOYOSOLIDWORKSADDIN\SolidworksTOYOaddinCommit.dll";
-
-            return FullFileName;
-        }
-
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
         private void SasaLib_Version_button_Click(object sender, EventArgs e)
         {
             WriteLine("SasaLib_Version_button_Click　調査開始");
-
-            string FullFileName = null;
-
-            InventorLoopcheckMode = false;
-
-
-            FullFileName = GetAddinDllFileFullPath(InventorPIPENAME);
-
-            Host_CheckedListBox_Clear(Inventor_Host_CheckedListBox);
-            VersionOrHash_Check(Inventor_Host_CheckedListBox, InventorPIPENAME, FullFileName, CMDNAME.GetVersionInfo, "FileVersion");
-            Inventor_checkfile_textBox.Text = FullFileName;
-
-            string FullFileName2 = null;
-
-            AutocadLoopcheckMode = false;
-
-            FullFileName2 = @"C:\ProgramData\AutocadTOYOaddin.DNet8\AutocadTOYOaddin.DNet8.dll";
-
-            Host_CheckedListBox_Clear(AutoCad_Host_CheckedListBox);
-            VersionOrHash_Check(AutoCad_Host_CheckedListBox, AutoCadPIPENAME, FullFileName2, CMDNAME.GetVersionInfo, "FileVersion");
-            Autocad_checkfile_textBox.Text = FullFileName2;
-
-
-
-            SoliworksLoopcheckMode = false;
-            var FullFileName3 = @"C:\ProgramData\TOYOSOLIDWORKSADDIN\SasaLib.dll";
-            Host_CheckedListBox_Clear(SolidWorks_Host_CheckedListBox);
-            VersionOrHash_Check(SolidWorks_Host_CheckedListBox, SolidWorksPIPENAME, FullFileName3, CMDNAME.GetVersionInfo, "FileVersion");
-            Solidworks_checkfile_textBox.Text = FullFileName3;
-
+            RunVersionOrHashAll(CMDNAME.GetVersionInfo,
+                @"C:\ProgramData\Autodesk\Inventor 2025\Addins\TOYOM\SasaLibDNet8.dll",
+                AutoCadAddinDll, null,
+                @"C:\ProgramData\TOYOSOLIDWORKSADDIN\SasaLib.dll");
         }
 
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
         private void STAGINGSYSTEM_SHARE_Version_button_Click(object sender, EventArgs e)
         {
             WriteLine("STAGINGSYSTEM_SHARE_Version_button_Click　調査開始");
-
-            InventorLoopcheckMode = false;
-            var FullFileName = @"C:\ProgramData\Autodesk\Inventor addins\TOYOM\InventorTOYOaddinCommit\GenerateTIFFdrawing.dll";
-            Host_CheckedListBox_Clear(Inventor_Host_CheckedListBox);
-            VersionOrHash_Check(Inventor_Host_CheckedListBox, InventorPIPENAME, FullFileName, CMDNAME.GetVersionInfo, "FileVersion");
-            Inventor_checkfile_textBox.Text = FullFileName;
-
-            AutocadLoopcheckMode = false;
-            var FullFileName2 = @"C:\ProgramData\TOYOACADCONNECTOR\GenerateTIFFdrawing.dll";
-            Host_CheckedListBox_Clear(AutoCad_Host_CheckedListBox);
-            VersionOrHash_Check(AutoCad_Host_CheckedListBox, AutoCadPIPENAME, FullFileName2, CMDNAME.GetVersionInfo, "FileVersion");
-            Autocad_checkfile_textBox.Text = FullFileName2;
-
-            SoliworksLoopcheckMode = false;
-            var FullFileName3 = @"C:\ProgramData\TOYOSOLIDWORKSADDIN\GenerateTIFFdrawing.dll";
-            Host_CheckedListBox_Clear(SolidWorks_Host_CheckedListBox);
-            VersionOrHash_Check(SolidWorks_Host_CheckedListBox, SolidWorksPIPENAME, FullFileName3, CMDNAME.GetVersionInfo, "FileVersion");
-            Solidworks_checkfile_textBox.Text = FullFileName3;
-
-            WriteLine("STAGINGSYSTEM_SHARE_Version_button_Click　ループを抜けました");
+            RunVersionOrHashAll(CMDNAME.GetVersionInfo,
+                @"C:\ProgramData\Autodesk\Inventor addins\TOYOM\InventorTOYOaddinCommit\GenerateTIFFdrawing.dll",
+                @"C:\ProgramData\TOYOACADCONNECTOR\GenerateTIFFdrawing.dll", null,
+                @"C:\ProgramData\TOYOSOLIDWORKSADDIN\GenerateTIFFdrawing.dll");
         }
 
-        // ----------------------------------------------------------------------------------- //
-
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
         private void CAD_Addin_Hash_Button_Click(object sender, EventArgs e)
         {
             WriteLine("CAD_Addin_Hash_Button_Click　調査開始 MD5値");
-
-            InventorLoopcheckMode = false;
-            var FullFileName = @"C:\ProgramData\Autodesk\Inventor addins\TOYOM\InventorTOYOaddinCommit\InventorTOYOaddinCommit.dll";
-            Host_CheckedListBox_Clear(Inventor_Host_CheckedListBox);
-            VersionOrHash_Check(Inventor_Host_CheckedListBox, InventorPIPENAME, FullFileName, CMDNAME.CheckFileHash, "MD5");
-            Inventor_checkfile_textBox.Text = FullFileName;
-
-            AutocadLoopcheckMode = false;
-            var FullFileName2 = @"C:\ProgramData\TOYOACADCONNECTOR\TOYOACAD2015COMMITTOOL.dll";
-            Host_CheckedListBox_Clear(AutoCad_Host_CheckedListBox);
-            VersionOrHash_Check(AutoCad_Host_CheckedListBox, AutoCadPIPENAME, FullFileName2, CMDNAME.CheckFileHash, "MD5");
-            Autocad_checkfile_textBox.Text = FullFileName2;
-
-            SoliworksLoopcheckMode = false;
-            var FullFileName3 = @"C:\ProgramData\TOYOSOLIDWORKSADDIN\SolidworksTOYOaddinCommit.dll";
-            Host_CheckedListBox_Clear(SolidWorks_Host_CheckedListBox);
-            VersionOrHash_Check(SolidWorks_Host_CheckedListBox, SolidWorksPIPENAME, FullFileName3, CMDNAME.CheckFileHash, "MD5");
-            Solidworks_checkfile_textBox.Text = FullFileName3;
-            WriteLine("CAD_Addin_Hash_Button_Click　ループを抜けました");
+            RunVersionOrHashAll(CMDNAME.CheckFileHash, InventorAddinDll, AutoCadAddinDll, null, SolidWorksAddinDll);
         }
 
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
         private void SasaLib_Hash_button_Click(object sender, EventArgs e)
         {
             WriteLine("SasaLib_Hash_button_Click　調査開始 MD5値");
-
-            InventorLoopcheckMode = false;
-            var FullFileName = @"C:\ProgramData\Autodesk\Inventor addins\TOYOM\InventorTOYOaddinCommit\SasaLib.dll";
-            Host_CheckedListBox_Clear(Inventor_Host_CheckedListBox);
-            VersionOrHash_Check(Inventor_Host_CheckedListBox, InventorPIPENAME, FullFileName, CMDNAME.CheckFileHash, "MD5");
-            Inventor_checkfile_textBox.Text = FullFileName;
-
-            AutocadLoopcheckMode = false;
-            var FullFileName2 = @"C:\ProgramData\TOYOACADCONNECTOR\SasaLib.dll";
-            Host_CheckedListBox_Clear(AutoCad_Host_CheckedListBox);
-            VersionOrHash_Check(AutoCad_Host_CheckedListBox, AutoCadPIPENAME, FullFileName2, CMDNAME.CheckFileHash, "MD5");
-            Autocad_checkfile_textBox.Text = FullFileName2;
-
-            SoliworksLoopcheckMode = false;
-            var FullFileName3 = @"C:\ProgramData\TOYOSOLIDWORKSADDIN\SasaLib.dll";
-            Host_CheckedListBox_Clear(SolidWorks_Host_CheckedListBox);
-            VersionOrHash_Check(SolidWorks_Host_CheckedListBox, SolidWorksPIPENAME, FullFileName3, CMDNAME.CheckFileHash, "MD5");
-            Solidworks_checkfile_textBox.Text = FullFileName3;
-
-
-            WriteLine("SasaLib_Hash_button_Click　ループを抜けました");
+            RunVersionOrHashAll(CMDNAME.CheckFileHash,
+                @"C:\ProgramData\Autodesk\Inventor 2025\Addins\TOYOM\SasaLibDNet8.dll",
+                @"C:\ProgramData\TOYOACADCONNECTOR\SasaLib.dll", null,
+                @"C:\ProgramData\TOYOSOLIDWORKSADDIN\SasaLib.dll");
         }
 
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
         private void STAGINGSYSTEM_SHARE_Hash_button_Click(object sender, EventArgs e)
         {
             WriteLine("STAGINGSYSTEM_SHARE_Hash_button_Click　調査開始 MD5値");
-
-            InventorLoopcheckMode = false;
-            var FullFileNameForInventor = @"C:\ProgramData\Autodesk\Inventor addins\TOYOM\InventorTOYOaddinCommit\GenerateTIFFdrawing.dll";
-            Host_CheckedListBox_Clear(Inventor_Host_CheckedListBox);
-            VersionOrHash_Check(Inventor_Host_CheckedListBox, InventorPIPENAME, FullFileNameForInventor, CMDNAME.CheckFileHash, "MD5");
-            Inventor_checkfile_textBox.Text = FullFileNameForInventor;
-
-            AutocadLoopcheckMode = false;
-            var FullFileNameAutocad = @"C:\ProgramData\TOYOACADCONNECTOR\GenerateTIFFdrawing.dll";
-            Host_CheckedListBox_Clear(AutoCad_Host_CheckedListBox);
-            VersionOrHash_Check(AutoCad_Host_CheckedListBox, AutoCadPIPENAME, FullFileNameAutocad, CMDNAME.CheckFileHash, "MD5");
-            Autocad_checkfile_textBox.Text = FullFileNameAutocad;
-
-            SoliworksLoopcheckMode = false;
-            var FullFileNameSolidworks = @"C:\ProgramData\TOYOSOLIDWORKSADDIN\GenerateTIFFdrawing.dll";
-            Host_CheckedListBox_Clear(SolidWorks_Host_CheckedListBox);
-            VersionOrHash_Check(SolidWorks_Host_CheckedListBox, SolidWorksPIPENAME, FullFileNameSolidworks, CMDNAME.CheckFileHash, "MD5");
-            Solidworks_checkfile_textBox.Text = FullFileNameSolidworks;
-
-
-            WriteLine("STAGINGSYSTEM_SHARE_Hash_button_Click　ループを抜けました");
-
+            RunVersionOrHashAll(CMDNAME.CheckFileHash,
+                @"C:\ProgramData\Autodesk\Inventor addins\TOYOM\InventorTOYOaddinCommit\GenerateTIFFdrawing.dll",
+                @"C:\ProgramData\TOYOACADCONNECTOR\GenerateTIFFdrawing.dll", null,
+                @"C:\ProgramData\TOYOSOLIDWORKSADDIN\GenerateTIFFdrawing.dll");
         }
-
-        private void GetInstalledSoftware_button_Click(object sender, EventArgs e)
-        {
-            if (string.IsNullOrWhiteSpace(SoftwareComponentName_comboBox.Text))
-            {
-                return;
-            }
-            WriteLine($"GetInstalledSoftware_button_Cl　調査開始 {SoftwareComponentName_comboBox.Text} が含まれるインストール済みコンポーネント情報");
-
-            SoftwareComponentName_comboBox.Text = SoftwareComponentName_comboBox.Text.TrimStart('"').TrimEnd('"');
-
-            InventorLoopcheckMode = false;
-            Host_CheckedListBox_Clear(Inventor_Host_CheckedListBox);
-            SoftwareComponentInstalledVersion_Check(Inventor_Host_CheckedListBox, InventorPIPENAME, SoftwareComponentName_comboBox.Text);
-
-            AutocadLoopcheckMode = false;
-            Host_CheckedListBox_Clear(AutoCad_Host_CheckedListBox);
-            SoftwareComponentInstalledVersion_Check(AutoCad_Host_CheckedListBox, AutoCadPIPENAME, SoftwareComponentName_comboBox.Text);
-
-            SoliworksLoopcheckMode = false;
-            Host_CheckedListBox_Clear(SolidWorks_Host_CheckedListBox);
-            SoftwareComponentInstalledVersion_Check(SolidWorks_Host_CheckedListBox, SolidWorksPIPENAME, SoftwareComponentName_comboBox.Text);
-        }
-
 
         private void FileHash_button_Click(object sender, EventArgs e)
         {
-            if (string.IsNullOrWhiteSpace(CheckFileHash_target_fullfilename_textBox.Text))
-            {
-                return;
-            }
+            if (string.IsNullOrWhiteSpace(CheckFileHash_target_fullfilename_textBox.Text)) return;
 
-            WriteLine($"FileHash_button_Click　調査開始 {CheckFileHash_target_fullfilename_textBox.Text} の MD5値");
-
-            InventorLoopcheckMode = false;
-            CheckFileHash_target_fullfilename_textBox.Text = CheckFileHash_target_fullfilename_textBox.Text.TrimStart('"').TrimEnd('"');
-            var FullFileName = CheckFileHash_target_fullfilename_textBox.Text;
-            //Host_CheckedListBox_Clear(Inventor_Host_CheckedListBox);
-            VersionOrHash_Check(Inventor_Host_CheckedListBox, InventorPIPENAME, FullFileName, CMDNAME.CheckFileHash, "MD5");
-            Inventor_checkfile_textBox.Text = FullFileName;
-
-
-            AutocadLoopcheckMode = false;
-            var FullFileName2 = CheckFileHash_target_fullfilename_textBox.Text;
-            //Host_CheckedListBox_Clear(AutoCad_Host_CheckedListBox);
-            VersionOrHash_Check(AutoCad_Host_CheckedListBox, AutoCadPIPENAME, FullFileName2, CMDNAME.CheckFileHash, "MD5");
-            Autocad_checkfile_textBox.Text = FullFileName2;
-
-            SoliworksLoopcheckMode = false;
-            var FullFileName3 = CheckFileHash_target_fullfilename_textBox.Text;
-            //Host_CheckedListBox_Clear(SolidWorks_Host_CheckedListBox);
-            VersionOrHash_Check(SolidWorks_Host_CheckedListBox, SolidWorksPIPENAME, FullFileName, CMDNAME.CheckFileHash, "MD5");
-            Solidworks_checkfile_textBox.Text = FullFileName;
-
-            WriteLine("FileHash_button_Click　ループを抜けました");
-
+            CheckFileHash_target_fullfilename_textBox.Text = CheckFileHash_target_fullfilename_textBox.Text.Trim('"');
+            string path = CheckFileHash_target_fullfilename_textBox.Text;
+            WriteLine($"FileHash_button_Click　調査開始 {path} の MD5値");
+            RunVersionOrHashAll(CMDNAME.CheckFileHash, path, path, null, path, clearList: false);
         }
 
+        /// <summary>
+        /// 各 CAD の一覧に対しバージョンまたはハッシュ調査を実行する（null のパスはスキップ）
+        /// </summary>
+        private void RunVersionOrHashAll(string command, string invPath, string acadPath, string vaultPath, string swPath, bool clearList = true)
+        {
+            InventorLoopcheckMode = AutocadLoopcheckMode = AutodeskVaultLoopcheckMode = SoliworksLoopcheckMode = false;
 
-
-
-        // ----------------------------------------------------------------------------------- //
+            if (invPath != null)
+            {
+                if (clearList) Host_CheckedListBox_Clear(Inventor_Host_CheckedListBox);
+                VersionOrHash_Check(Inventor_Host_CheckedListBox, InventorPort, InventorHandShake, invPath, command);
+                Inventor_checkfile_textBox.Text = invPath;
+            }
+            if (acadPath != null)
+            {
+                if (clearList) Host_CheckedListBox_Clear(AutoCad_Host_CheckedListBox);
+                VersionOrHash_Check(AutoCad_Host_CheckedListBox, AutoCadPort, AutoCadHandShake, acadPath, command);
+                Autocad_checkfile_textBox.Text = acadPath;
+            }
+            if (vaultPath != null)
+            {
+                if (clearList) Host_CheckedListBox_Clear(AutodeskVault_Host_CheckedListBox);
+                VersionOrHash_Check(AutodeskVault_Host_CheckedListBox, AutodeskVaultPort, AutodeskVaultHandShake, vaultPath, command);
+                AutodeskVault_checkfile_textBox.Text = vaultPath;
+            }
+            if (swPath != null)
+            {
+                if (clearList) Host_CheckedListBox_Clear(SolidWorks_Host_CheckedListBox);
+                VersionOrHash_Check(SolidWorks_Host_CheckedListBox, SolidWorksPort, SolidWorksHandShake, swPath, command);
+                Solidworks_checkfile_textBox.Text = swPath;
+            }
+        }
 
         /// <summary>
-        /// DLL,EXE ファイルのファイルバージョンを得る
+        /// DLL,EXE ファイルのファイルバージョンまたはハッシュを一覧へ反映する
         /// </summary>
-        /// <param name="checkedListBox"></param>
-        /// <param name="PIPENAME"></param>
-        private async void VersionOrHash_Check(CheckedListBox checkedListBox, string PIPENAME, string fullFileName, string command, string mode)
+        private async void VersionOrHash_Check(CheckedListBox listBox, int port, string handShake, string fullFileName, string command)
         {
-            CheckedListBox.CheckedIndexCollection CheckedIndices = checkedListBox.CheckedIndices;
-
             for (int i = 0; i < hosts.Count; i++)
             {
-                var result = await Onehost_VersionOrHash_CheckAsync(hosts[i], PIPENAME, fullFileName, command, mode);
-
-
-                if (result != null)
+                string result = await Onehost_VersionOrHash_CheckAsync(hosts[i], port, handShake, fullFileName, command);
+                int idx = i;
+                UiInvoke(() =>
                 {
-                    //WriteLine($"◇[ﾊﾟｲﾌﾟｸﾗｲｱﾝﾄUI] ｺﾝﾄﾛｰﾙ名:{checkBoxListboxSource.Name} count={i} {checkBoxListboxSource.Items[i]}, {hostname}:{PIPENAME} {output} ");
-                    MethodInvoker method = () =>
+                    if (result != null)
                     {
-                        checkedListBox.SetItemChecked(i, true);
-                        checkedListBox.Items[i] = $"〇{hosts[i]}:{result}";
-                    };
-                    if (InvokeRequired) { Invoke(method); } else { method(); }
-                }
-                else
-                {
-                    //WriteLine($"◇[ﾊﾟｲﾌﾟｸﾗｲｱﾝﾄUI] ｺﾝﾄﾛｰﾙ名:{checkBoxListboxSource.Name} count={i} {checkBoxListboxSource.Items[i]}, {hostname}:{PIPENAME} みつかりません ");
-
-                    MethodInvoker method = () =>
+                        listBox.SetItemChecked(idx, true);
+                        listBox.Items[idx] = $"〇{hosts[idx]}:{result}";
+                    }
+                    else
                     {
-                        checkedListBox.SetItemChecked(i, false);
-                        checkedListBox.Items[i] = $"×{hosts[i]}";
-                    };
-                    if (InvokeRequired) { Invoke(method); } else { method(); }
-                }
-
-                //SasaLib.DoEvents.Run();
+                        listBox.SetItemChecked(idx, false);
+                        listBox.Items[idx] = $"×{hosts[idx]}";
+                    }
+                });
             }
         }
 
         /// <summary>
-        /// 
+        /// 1 ホストのファイルバージョン（GetVersionInfo）または MD5（CheckFileHash）を取得する
         /// </summary>
-        /// <param name="hostname"></param>
-        /// <param name="PIPENAME"></param>
-        /// <param name="fullFileName"></param>
-        /// <param name="command"></param>
-        /// <param name="mode"></param>
-        /// <param name="objectConvNew"></param>
-        /// <returns></returns>
-        public async Task<string> Onehost_VersionOrHash_CheckAsync(string hostname, string PIPENAME, string fullFileName, string command, string mode, bool objectConvNew = true)
+        public async Task<string> Onehost_VersionOrHash_CheckAsync(string hostname, int port, string handShake, string fullFileName, string command)
         {
             string filename = System.IO.Path.GetFileName(fullFileName);
-
-            string resultStr = null;
-
-            var output = await Task.Run(() =>
+            try
             {
-                VariableControlPipeClient oVCPipeClient = new VariableControlPipeClient("", "", "", false, hostname, PIPENAME);
-
-                string result_UserDomainFullName = oVCPipeClient.GetZeroValue_DataCommandAsync(CMDNAME.GetCurrentUserDomainFullName, WriteLine: WriteLine).Result;
-
-                string result = oVCPipeClient.GetTwoValue_DataCommandAsync(command, fullFileName, mode).Result;
-
-                if (result_UserDomainFullName != null)
+                var client = CreateClient(hostname, port, handShake);
+                if (command == CMDNAME.CheckFileHash)
                 {
-                    resultStr = $"{filename} {result}";
+                    var r = await client.CheckFileHashAsync(fullFileName);
+                    return r.Exists ? $"{filename} MD5 {r.Md5}" : $"{filename} みつかりません";
                 }
-                return resultStr;
-            });
-
-            if (output != null)
-            {
-                return resultStr;
+                else
+                {
+                    var r = await client.GetVersionInfoAsync(fullFileName);
+                    return r.Exists ? $"{filename} FileVersion {r.FileVersion}" : $"{filename} みつかりません";
+                }
             }
-            else
+            catch (Exception ex)
             {
+                WriteLine($"※Onehost_VersionOrHash_CheckAsync({hostname}:{port}) {ex.Message}");
                 return null;
             }
-
         }
 
+        // ----------------------------------------------------------------------------------- //
+        // インストール済みソフトウェア
 
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="checkedListBox"></param>
-        /// <param name="PIPENAME"></param>
-        /// <param name="SoftwareComponentName"></param>
-        private async void SoftwareComponentInstalledVersion_Check(CheckedListBox checkedListBox, string PIPENAME, string SoftwareComponentName)
+        private void GetInstalledSoftware_button_Click(object sender, EventArgs e)
         {
-            CheckedListBox.CheckedIndexCollection CheckedIndices = checkedListBox.CheckedIndices;
+            if (string.IsNullOrWhiteSpace(SoftwareComponentName_comboBox.Text)) return;
 
+            SoftwareComponentName_comboBox.Text = SoftwareComponentName_comboBox.Text.Trim('"');
+            string name = SoftwareComponentName_comboBox.Text;
+            WriteLine($"GetInstalledSoftware_button_Click　調査開始 {name} が含まれるインストール済みコンポーネント情報");
 
-            string hostname;
+            InventorLoopcheckMode = AutocadLoopcheckMode = SoliworksLoopcheckMode = false;
+
+            Host_CheckedListBox_Clear(Inventor_Host_CheckedListBox);
+            SoftwareComponentInstalledVersion_Check(Inventor_Host_CheckedListBox, InventorPort, InventorHandShake, name);
+
+            Host_CheckedListBox_Clear(AutoCad_Host_CheckedListBox);
+            SoftwareComponentInstalledVersion_Check(AutoCad_Host_CheckedListBox, AutoCadPort, AutoCadHandShake, name);
+
+            Host_CheckedListBox_Clear(SolidWorks_Host_CheckedListBox);
+            SoftwareComponentInstalledVersion_Check(SolidWorks_Host_CheckedListBox, SolidWorksPort, SolidWorksHandShake, name);
+        }
+
+        private async void SoftwareComponentInstalledVersion_Check(CheckedListBox listBox, int port, string handShake, string softwareName)
+        {
             for (int i = 0; i < hosts.Count; i++)
             {
-                hostname = hosts[i];
-                var output = await Task.Run(() =>
+                string hostname = hosts[i];
+                string output;
+                try
                 {
-                    VariableControlPipeClient oVCPipeClient = new VariableControlPipeClient("", "", "", false, hostname, PIPENAME);
-
-                    //string result = oVCPipeClient.GetOneValue_DataCommand(CMDNAME.GetInstalledSoftwareVersion, SoftwareComponentName);
-                    string result = oVCPipeClient.GetOneValue_DataCommandAsync(CMDNAME.GetInstalledSoftwareVersion, SoftwareComponentName).Result;
-                    return result;
-                });
-
-
-
-                if (output != null)
-                {
-                    WriteLine($"{hostname} -> {output}");
-                    checkedListBox.SetItemChecked(i, true);
-                    checkedListBox.Items[i] = $"〇{hostname} {output}";
-                }
-                else
-                {
-
-                    //WriteLine($"◇[ﾊﾟｲﾌﾟｸﾗｲｱﾝﾄUI] ｺﾝﾄﾛｰﾙ名:{checkBoxListboxSource.Name} count={i} {checkBoxListboxSource.Items[i]}, {hostname}:{PIPENAME} みつかりません ");
-                    checkedListBox.SetItemChecked(i, false);
-                    checkedListBox.Items[i] = $"〇{hostname} {output}";
-                }
-
-                //SasaLib.DoEvents.Run();
-            }
-        }
-
-        /// <summary>
-        /// 文字列からsourceListBoxのindexを取得し、そのidexから　List<string> hosts の該当文字列を取得</string>
-        /// </summary>
-        /// <param name="sourceListBox"></param>
-        /// <param name="hosts"></param>
-        /// <param name="itemStr"></param>
-        /// <returns></returns>
-        //string getHostNameIndexOf(ListBox sourceListBox, List<string> hosts, string itemStr)
-        //{
-        //    var index = sourceListBox.Items.IndexOf(itemStr);
-        //    var hostname = hosts[index];
-        //    return hostname;
-        //}
-
-
-        private void Inventor_host_CheckClear_button_Click(object sender, EventArgs e)
-        {
-            Inventor_Host_CheckedListBox.CheckAllCheckBoxes(false);
-        }
-
-        private void Autocad_host_CheckClear_button_Click(object sender, EventArgs e)
-        {
-            AutoCad_Host_CheckedListBox.CheckAllCheckBoxes(false);
-        }
-
-        private void AutodeskVault_host_CheckClear_button_Click(object sender, EventArgs e)
-        {
-            AutodeskVault_Host_CheckedListBox.CheckAllCheckBoxes(false);
-        }
-
-        private void Solidworks_host_CheckClear_button_Click(object sender, EventArgs e)
-        {
-            SolidWorks_Host_CheckedListBox.CheckAllCheckBoxes(false);
-        }
-
-        private void RegistClient_Host_CheckClear_button_Click(object sender, EventArgs e)
-        {
-            RegistClient_Host_CheckedListBox.CheckAllCheckBoxes(false);
-        }
-
-        private void value_button_Click(object sender, EventArgs e)
-        {
-            if (VariableControlPipeServer.Properties.Settings.Default.ShowSetGetValuePanel)
-            {
-                VariableControlPipeServer.Properties.Settings.Default.ShowSetGetValuePanel = false;
-                ValueSetGet_panel.Visible = false;
-            }
-            else
-            {
-                VariableControlPipeServer.Properties.Settings.Default.ShowSetGetValuePanel = true;
-                ValueSetGet_panel.Visible = true;
-            }
-
-            VariableControlPipeServer.Properties.Settings.Default.Save();
-        }
-
-        private async Task XmlFileTagUpdate1(CheckedListBox.CheckedIndexCollection CheckedIndices, string PIPENAME)
-        {
-
-            if (CheckedIndices.Count == 0)
-                return;
-            int i = 0;
-            foreach (var checkedNumber in CheckedIndices)
-            {
-                i++;
-                string hostname = hosts[(int)checkedNumber];
-
-                XmlFileFullPath_textBox.Text = XmlFileFullPath_textBox.Text.TrimStart('"').TrimEnd('"');
-
-                await Task_XmlFileTagUpdate(hostname, PIPENAME, XmlFileFullPath_textBox.Text, CurrentElement_textBox.Text, NewEllement_textbox.Text, SetVaule_textbox.Text);
-
-                await Task.Delay(2000);
-
-            }
-
-            await Task.Delay(5000);
-
-            WriteLine($"終了");
-
-        }
-
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="hostname"></param>
-        /// <param name="PIPENAME"></param>
-        /// <param name="XmlFileFullPath"></param>
-        /// <param name="CurrentElement"></param>
-        /// <param name="NewEllement"></param>
-        /// <param name="SetVaule"></param>
-        /// <param name="objectConvNew"></param>
-        private async
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="hostname"></param>
-        /// <param name="PIPENAME"></param>
-        /// <param name="XmlFileFullPath"></param>
-        /// <param name="CurrentElement"></param>
-        /// <param name="NewEllement"></param>
-        /// <param name="SetVaule"></param>
-        /// <param name="objectConvNew"></param>
-        Task
-Task_XmlFileTagUpdate(string hostname, string PIPENAME, string XmlFileFullPath, string CurrentElement, string NewEllement, string SetVaule, bool objectConvNew = false)
-        {
-            WriteLine($"オーダー先 \\\\{hostname}\\PIPE\\{PIPENAME} {XmlFileFullPath} {CurrentElement} {NewEllement} {SetVaule}");
-            VariableControlPipeClient remote = new VariableControlPipeClient("", "", "", false, hostname, PIPENAME);
-            //var result1 = remote.Command_ConnnectStartAsync(CMDNAME.XmlFileTagUpdate, _Method_XmlFileTagUpdate, WriteLine: WriteLine);
-            var result1 = await remote.Command_ConnectStartAsync(CMDNAME.XmlFileTagUpdate, _Method_XmlFileTagUpdate, WriteLine: WriteLine);
-
-
-            async Task<bool> _Method_XmlFileTagUpdate(NamedPipeClientStream pipeCltStream)
-            {
-                WriteLine("XmlFileTagUpdate(..) スタート");
-
-                StreamString stst = new StreamString(pipeCltStream);
-
-                string ServerResPon1 = await stst.ReadStringAsync();
-
-                WriteLine($"ServerResPon1 = {ServerResPon1}");
-
-                stst.WriteString(XmlFileFullPath); // XmlFileFullPath 送信
-
-                string ServerResPon2 = await stst.ReadStringAsync();
-
-                WriteLine($"ServerResPon2 = {ServerResPon2}");
-
-                await stst.WriteStringAsync(CurrentElement); // CurrentElement 送信
-
-                string ServerResPon3 = stst.ReadString();
-
-                WriteLine($"ServerResPon3 = {ServerResPon3}");
-
-                await stst.WriteStringAsync(NewEllement); // NewEllement 送信
-
-                string ServerResPon4 = stst.ReadString();
-
-                WriteLine($"ServerResPon4 = {ServerResPon4}");
-
-                await stst.WriteStringAsync(SetVaule); // SetVaule 送信
-
-                object receveObj;
-                using (BinaryReader reader = new BinaryReader(pipeCltStream, Encoding.UTF8, true))
-                {
-                    if (objectConvNew)
-                        receveObj = reader.ReadObject<Object>(binaryConvertType: BinaryConvertTYPE.JsonSerializer);
+                    var r = await CreateClient(hostname, port, handShake).GetInstalledSoftwareVersionAsync(softwareName);
+                    if (r.ExactMatch && r.Items.Count > 0)
+                        output = $"\"{r.Items[0].ProductName}\" , Ver \"{r.Items[0].Version}\"";
+                    else if (r.Items.Count > 0)
+                        output = "候補が複数  " + string.Join(" , ", r.Items.Select(x => $"\"{x.ProductName}\"  VersionString \"{x.Version}\""));
                     else
-                        receveObj = reader.ReadObject<Object>();
-
+                        output = $"\"{softwareName}\" はみつかりません";
                 }
-                WriteLine($"ReadObject = {receveObj}");
-
-                if ((bool)receveObj == true)
+                catch (Exception ex)
                 {
-                    return true;
+                    WriteLine($"※{hostname}:{port} {ex.Message}");
+                    output = null;
                 }
-                else
+
+                int idx = i;
+                UiInvoke(() =>
                 {
-                    return false;
-                }
+                    if (output != null)
+                    {
+                        WriteLine($"{hostname} -> {output}");
+                        listBox.SetItemChecked(idx, true);
+                        listBox.Items[idx] = $"〇{hostname} {output}";
+                    }
+                    else
+                    {
+                        listBox.SetItemChecked(idx, false);
+                        listBox.Items[idx] = $"×{hostname}";
+                    }
+                });
+            }
+        }
+
+        // ----------------------------------------------------------------------------------- //
+        // XML 更新
+
+        private async Task XmlFileTagUpdate1(CheckedListBox listBox, int port, string handShake)
+        {
+            var indices = listBox.CheckedIndices.Cast<int>().ToList();
+            if (indices.Count == 0) return;
+
+            XmlFileFullPath_textBox.Text = XmlFileFullPath_textBox.Text.Trim('"');
+
+            foreach (int idx in indices)
+            {
+                await Task_XmlFileTagUpdate(hosts[idx], port, handShake, XmlFileFullPath_textBox.Text, CurrentElement_textBox.Text, NewEllement_textbox.Text, SetVaule_textbox.Text);
+                await Task.Delay(2000);
+            }
+
+            WriteLine("終了");
+        }
+
+        /// <summary>
+        /// リモートホストの XML ファイルのタグを更新する
+        /// </summary>
+        private async Task Task_XmlFileTagUpdate(string hostname, int port, string handShake, string xmlPath, string currentElement, string newElement, string value)
+        {
+            WriteLine($"オーダー先 {hostname}:{port} {xmlPath} {currentElement} {newElement} {value}");
+            try
+            {
+                string r = await CreateClient(hostname, port, handShake).XmlFileTagUpdateAsync(xmlPath, currentElement, newElement, value);
+                WriteLine($"XmlFileTagUpdate 結果 = {r}");
+            }
+            catch (Exception ex)
+            {
+                WriteLine($"※XmlFileTagUpdate 失敗 {hostname}:{port} {ex.Message}");
             }
         }
 
         private async void XMLFILEUPDATE_button_Click(object sender, EventArgs e)
         {
-
-            await XmlFileTagUpdate1(Inventor_Host_CheckedListBox.CheckedIndices, InventorPIPENAME);
-            await XmlFileTagUpdate1(AutoCad_Host_CheckedListBox.CheckedIndices, AutoCadPIPENAME);
-            await XmlFileTagUpdate1(SolidWorks_Host_CheckedListBox.CheckedIndices, SolidWorksPIPENAME);
-
-            WriteLine($"終了");
-
+            await XmlFileTagUpdate1(Inventor_Host_CheckedListBox, InventorPort, InventorHandShake);
+            await XmlFileTagUpdate1(AutoCad_Host_CheckedListBox, AutoCadPort, AutoCadHandShake);
+            await XmlFileTagUpdate1(SolidWorks_Host_CheckedListBox, SolidWorksPort, SolidWorksHandShake);
         }
 
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
-        private async void CommitConfig_GetSet_button_Click(object sender, EventArgs e)
+        // ----------------------------------------------------------------------------------- //
+        // チェッククリア・パネル表示
+
+        private void Inventor_host_CheckClear_button_Click(object sender, EventArgs e) => Inventor_Host_CheckedListBox.CheckAllCheckBoxes(false);
+        private void Autocad_host_CheckClear_button_Click(object sender, EventArgs e) => AutoCad_Host_CheckedListBox.CheckAllCheckBoxes(false);
+        private void AutodeskVault_host_CheckClear_button_Click(object sender, EventArgs e) => AutodeskVault_Host_CheckedListBox.CheckAllCheckBoxes(false);
+        private void Solidworks_host_CheckClear_button_Click(object sender, EventArgs e) => SolidWorks_Host_CheckedListBox.CheckAllCheckBoxes(false);
+        private void RegistClient_Host_CheckClear_button_Click(object sender, EventArgs e) => RegistClient_Host_CheckedListBox.CheckAllCheckBoxes(false);
+
+        private void value_button_Click(object sender, EventArgs e)
         {
-            bool setmode = SetMode_checkBox.Checked;
-
-            //コントロールに対する処理
-            await CheckCOMMITCONFIG_VAULE(setmode, Inventor_Host_CheckedListBox, InventorPIPENAME, CommitConfigParameterName_comboBox.Text, CommitConfigValue_comboBox.Text);
-
-            await CheckCOMMITCONFIG_VAULE(setmode, AutoCad_Host_CheckedListBox, AutoCadPIPENAME, CommitConfigParameterName_comboBox.Text, CommitConfigValue_comboBox.Text);
-
-            await CheckCOMMITCONFIG_VAULE(setmode, AutodeskVault_Host_CheckedListBox, AutodeskVaultPIPENAME, CommitConfigParameterName_comboBox.Text, CommitConfigValue_comboBox.Text);
-
-            await CheckCOMMITCONFIG_VAULE(setmode, SolidWorks_Host_CheckedListBox, SolidWorksPIPENAME, CommitConfigParameterName_comboBox.Text, CommitConfigValue_comboBox.Text);
-
-            await CheckCOMMITCONFIG_VAULE(setmode, RegistClient_Host_CheckedListBox, RegistClientPIPENAME, CommitConfigParameterName_comboBox.Text, CommitConfigValue_comboBox.Text);
-
-
-            SetMode_checkBox.Checked = false;
-
-            CommitConfigValue_comboBox.Text = null;
-
+            bool show = !VariableControlPipeServer.Properties.Settings.Default.ShowSetGetValuePanel;
+            VariableControlPipeServer.Properties.Settings.Default.ShowSetGetValuePanel = show;
+            ValueSetGet_panel.Visible = show;
+            VariableControlPipeServer.Properties.Settings.Default.Save();
         }
 
-        private void CommitConfigValue_comboBox_TextUpdate(object sender, EventArgs e)
-        {
-            if (string.IsNullOrWhiteSpace(CommitConfigValue_comboBox.Text) == false)
-                SetMode_checkBox.Checked = true;
-        }
+        // ----------------------------------------------------------------------------------- //
+        // 単一ホスト調査（Inventor）
 
-        private void panel5_Paint(object sender, PaintEventArgs e)
-        {
-
-        }
-
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
         private async void altCheckInvButton_Click(object sender, EventArgs e)
         {
-            string result = await Onehost_CheckAsync(ALT_INV_Host_textBox.Text, InventorPIPENAME, objectConvNew: ObjectCovNew_checkBox.Checked, WriteLine);
+            string result = await Onehost_CheckAsync(ALT_INV_Host_textBox.Text, InventorPort, InventorHandShake, WriteLine);
             WriteLine($"Inventor利用状況ﾁｪｯｸ終了。対象ホスト{ALT_INV_Host_textBox.Text} 【{result}】");
         }
 
         private async void button1_Click(object sender, EventArgs e)
         {
-            string FullFileName = @"C:\ProgramData\Autodesk\Inventor 2025\Addins\TOYOM\InventorTOYOaddinCommit.dll"; ;
-            var result = await Onehost_VersionOrHash_CheckAsync(ALT_INV_Host_textBox.Text, InventorPIPENAME, FullFileName, CMDNAME.GetVersionInfo, "FileVersion", objectConvNew: ObjectCovNew_checkBox.Checked);
+            var result = await Onehost_VersionOrHash_CheckAsync(ALT_INV_Host_textBox.Text, InventorPort, InventorHandShake, InventorAddinDll, CMDNAME.GetVersionInfo);
             WriteLine($"Inventor Toyoアドイン DLL バージョンチェック完了。対象ホスト{ALT_INV_Host_textBox.Text}【{result}】");
-
         }
 
         private async void button2_Click(object sender, EventArgs e)
         {
-            string FullFileName = @"C:\ProgramData\Autodesk\Inventor 2025\Addins\TOYOM\SasaLibDNet8.dll";
-            var result = await Onehost_VersionOrHash_CheckAsync(ALT_INV_Host_textBox.Text, InventorPIPENAME, FullFileName, CMDNAME.GetVersionInfo, "FileVersion", objectConvNew: ObjectCovNew_checkBox.Checked);
+            var result = await Onehost_VersionOrHash_CheckAsync(ALT_INV_Host_textBox.Text, InventorPort, InventorHandShake, @"C:\ProgramData\Autodesk\Inventor 2025\Addins\TOYOM\SasaLibDNet8.dll", CMDNAME.GetVersionInfo);
             WriteLine($"Inventor Toyoアドイン DLL バージョンチェック完了。対象ホスト{ALT_INV_Host_textBox.Text}【{result}】");
-
         }
 
-        /// <summary>
-        /// /
-        /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
         private async void button3_Click(object sender, EventArgs e)
         {
-            string FullFileName = @"C:\ProgramData\Autodesk\Inventor addins\TOYOM\InventorTOYOaddinCommit\GenerateTIFFdrawing.dll";
-            var result = await Onehost_VersionOrHash_CheckAsync(ALT_INV_Host_textBox.Text, InventorPIPENAME, FullFileName, CMDNAME.GetVersionInfo, "FileVersion", objectConvNew: ObjectCovNew_checkBox.Checked);
+            var result = await Onehost_VersionOrHash_CheckAsync(ALT_INV_Host_textBox.Text, InventorPort, InventorHandShake, @"C:\ProgramData\Autodesk\Inventor addins\TOYOM\InventorTOYOaddinCommit\GenerateTIFFdrawing.dll", CMDNAME.GetVersionInfo);
             WriteLine($"Inventor Toyoアドイン DLL バージョンチェック完了。対象ホスト{ALT_INV_Host_textBox.Text}【{result}】");
-
         }
 
-        private void button4_Click(object sender, EventArgs e)
-        {
+        private void button4_Click(object sender, EventArgs e) { }
 
-        }
-
-        private void Inventor_checkfile_textBox_TextChanged(object sender, EventArgs e)
-        {
-
-        }
+        private void Inventor_checkfile_textBox_TextChanged(object sender, EventArgs e) { }
     }
 }
