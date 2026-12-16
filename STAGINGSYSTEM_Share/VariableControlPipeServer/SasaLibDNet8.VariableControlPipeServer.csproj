@@ -63,5 +63,6 @@
 	  <ProjectReference Include="..\..\..\SasaLibDNet8\SasaLibDNet8.SysConfigurator\SasaLibDNet8.SysConfigurator.csproj" />
 	  <ProjectReference Include="..\..\..\SasaLibDNet8\SasaLibDNet8\SasaLibDNet8.csproj" />
 	  <ProjectReference Include="..\DefineCOMDS\DefineCOMDS.DNet8.csproj" />
+	  <ProjectReference Include="..\StreamCommandExecutorClient\StreamCommandExecutorClientDNet8.csproj" />
 	</ItemGroup>
 </Project>

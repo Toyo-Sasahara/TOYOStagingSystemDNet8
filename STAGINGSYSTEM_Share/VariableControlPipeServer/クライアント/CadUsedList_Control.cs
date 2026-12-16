@@ -39,14 +39,10 @@ namespace SasaLib.VariableControlPipeClient
         /// <summary>通信タイムアウト（ミリ秒）</summary>
         public int TimeoutMs { get; set; } = 1500;
 
-        public List<string> hosts { get; set; } = new List<string>
-        {
-            "DESK-00600",
-            "192.168.1.93", "MPB03",
-            "MPC01", "MPC02", "MPC03", "MPC04", "MPC05", "MPC06", "MPC07", "MPC08", "MPC09", "MPC10",
-            "MPC11", "MPC12", "MPC13", "MPC14", "MPC15", "MPC16", "MPC17", "MPC18", "MPC19", "MPC20",
-            "MPC21", "MPC22", "MPC23", "MPC24", "MPC25", "MPC26", "MPC27", "MPC28",
-        };
+        /// <summary>
+        /// 制御対象ホスト一覧（C:\Users\Public\Documents\TOYOCOMMON\TOYOADDINCADHOSTS.json から取得）
+        /// </summary>
+        public List<string> hosts { get; set; } = new List<string>();
 
         /// <summary>
         /// デザイナーでは、引数無しのコンストラクターが必要
@@ -67,6 +63,9 @@ namespace SasaLib.VariableControlPipeClient
         private void CadUsedList_Control_Load(object sender, EventArgs e)
         {
             this.WriteLine = ClientLogWrite;
+
+            hosts = CadAddinHostsConfig.Load(WriteLine);
+            WriteLine($"■CADアドインホスト一覧 \"{CadAddinHostsConfig.LocalFullFileName}\" から {hosts.Count} 件読込");
 
             Host_CheckedListBox_Clear(Inventor_Host_CheckedListBox);
             Host_CheckedListBox_Clear(AutoCad_Host_CheckedListBox);
